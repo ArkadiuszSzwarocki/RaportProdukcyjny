@@ -339,6 +339,9 @@ def przyjecie_ruchu(dostawa_id):
             'accepted': bool(item.get('accepted')),
         })
 
+    from app.core.transfer_receipt_permissions import can_accept_internal_transfer
+    can_accept_transfer_base = can_accept_internal_transfer(linia=linia)
+
     return render_template(
         'magazyn_dostawy/przyjecie_ruchu.html',
         dostawa=dostawa,
@@ -347,6 +350,7 @@ def przyjecie_ruchu(dostawa_id):
         total_count=total_count,
         linia=linia,
         is_external_delivery=is_external_delivery,
+        can_accept_transfer_base=can_accept_transfer_base,
         printers=printers,
         pending_print_items=pending_print_items,
         now_str=datetime.now().strftime('%Y-%m-%d %H:%M:%S')

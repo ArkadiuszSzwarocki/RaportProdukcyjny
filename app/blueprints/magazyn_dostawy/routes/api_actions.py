@@ -116,16 +116,15 @@ def przyjmij_pozycje(dostawa_id):
     conn = get_db_connection()
     try:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT lokalizacja_z, items FROM magazyn_dostawy WHERE id = %s", (dostawa_id,))
+        cursor.execute("SELECT linia, lokalizacja_z, items FROM magazyn_dostawy WHERE id = %s", (dostawa_id,))
         chk_d = cursor.fetchone()
-        if chk_d and chk_d.get('lokalizacja_z'): # to jest przesunięcie wewnętrzne
-            user_role = str(session.get('rola') or session.get('role') or '').lower().strip()
+        if chk_d and chk_d.get('lokalizacja_z'):  # internal warehouse transfer
+            from app.core.transfer_receipt_permissions import can_accept_internal_transfer
             check_items = json.loads(chk_d.get('items') or '[]')
             approval_item = next((item for item in check_items if str(item.get('id')) == str(data.get('item_id'))), {})
-            is_issuer = bool(approval_item.get('return_approval_login') and
-                str(approval_item['return_approval_login']).casefold() == str(session.get('login') or '').casefold())
-            if not is_issuer and user_role not in ['masteradmin', 'admin', 'zarzad', 'kierownik', 'lider', 'magazynier']:
-                return jsonify({'success': False, 'error': 'Brak uprawnień. W przesunięciu magazynowym przyjęcie jest możliwe wyłącznie poprzez zeskanowanie palety skanerem.'}), 403
+            doc_line = str(chk_d.get('linia') or 'ALL').strip().upper()
+            if not can_accept_internal_transfer(item=approval_item, linia=doc_line):
+                return jsonify({'success': False, 'error': 'Brak uprawnień do przyjęcia przesunięcia magazynowego.'}), 403
     finally:
         conn.close()
 

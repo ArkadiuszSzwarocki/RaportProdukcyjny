@@ -19,7 +19,8 @@
                 </h1>
                 <p class="receipt-subtitle">
                     {% if is_external %}
-                    Etap 2: magazynier potwierdza przyjęcie dostawy zewnętrznej i wpisuje lokalizację odstawienia (Hala {{ linia }}).
+                    Etap 2: magazynier potwierdza przyjęcie dostawy zewnętrznej i wpisuje lokalizację odstawienia (Hala
+                    {{ linia }}).
                     {% else %}
                     Etap 2: drugi magazynier potwierdza przyjęcie i wpisuje lokalizację odstawienia (Hala {{ linia }}).
                     {% endif %}
@@ -36,16 +37,21 @@
             </div>
             <div class="hero-actions">
                 {% if is_external %}
-                <a href="{{ url_for('magazyn_dostawy.reception_edit', dostawa_id=dostawa.id, linia=linia) }}" class="btn-premium-outline">
+                <a href="{{ url_for('magazyn_dostawy.reception_edit', dostawa_id=dostawa.id, linia=linia) }}"
+                    class="btn-premium-outline">
                     <span class="material-icons">edit</span> Formularz dostawy
                 </a>
                 {% else %}
-                <a href="{{ url_for('magazyn_dostawy.edycja_dostawy', dostawa_id=dostawa.id, linia=linia) }}" class="btn-premium-outline" style="background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; font-weight:800;" title="Otwórz formularz wydania i dopisz kolejne palety do tego przesunięcia">
+                <a href="{{ url_for('magazyn_dostawy.edycja_dostawy', dostawa_id=dostawa.id, linia=linia) }}"
+                    class="btn-premium-outline"
+                    style="background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; font-weight:800;"
+                    title="Otwórz formularz wydania i dopisz kolejne palety do tego przesunięcia">
                     <span class="material-icons" style="color:#2563eb;">add_circle</span> Dopisz kolejne palety
                 </a>
                 {% endif %}
                 {% if dostawa.status == 'OCZEKUJE' %}
-                <button type="button" class="btn-premium-outline" onclick="cancelTransferOrder('{{ dostawa.id }}', '{{ (dostawa.order_ref or ('RUCH-' ~ dostawa.id[:8]))|replace("'", "\\'") }}')">
+                <button type="button" class="btn-premium-outline"
+                    onclick="cancelTransferOrder('{{ dostawa.id }}', '{{ (dostawa.order_ref or ('RUCH-' ~ dostawa.id[:8]))|replace("'", "\\'") }}')">
                     <span class="material-icons">cancel</span> Anuluj zlecenie
                 </button>
                 {% endif %}
@@ -61,14 +67,17 @@
                 <span class="material-icons" style="font-size: 18px;">print</span>
                 {{ 'Druk etykiet całej dostawy' if is_external else 'Druk etykiet całego przesunięcia' }}
             </div>
-            <select id="bulk_print_printer" class="premium-select" style="margin: 0; height: 36px; font-size: 0.85rem; border-color: #99f6e4; min-width: 220px;" onchange="syncSelectedPrinter(this.value)">
+            <select id="bulk_print_printer" class="premium-select"
+                style="margin: 0; height: 36px; font-size: 0.85rem; border-color: #99f6e4; min-width: 220px;"
+                onchange="syncSelectedPrinter(this.value)">
                 <option value="">-- WYBIERZ DRUKARKĘ --</option>
                 <option value="__PDF_PREVIEW__">Podglad / PDF (test)</option>
                 {% for pr in printers %}
                 <option value="{{ pr.id }}">{{ pr.nazwa }}</option>
                 {% endfor %}
             </select>
-            <button id="bulkPrintBtn" type="button" class="btn-reprint" style="height: 36px;" onclick="printAllPendingLabels()">
+            <button id="bulkPrintBtn" type="button" class="btn-reprint" style="height: 36px;"
+                onclick="printAllPendingLabels()">
                 <span class="material-icons" style="font-size: 16px;">local_printshop</span>
                 Drukuj wszystkie etykiety (2 szt)
             </button>
@@ -78,7 +87,8 @@
         <div class="kpi-grid">
             <div class="kpi-card">
                 <div class="k-label">Referencja</div>
-                <div class="k-value" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">{{ dostawa.order_ref or ('RUCH-' ~ dostawa.id[:8]) }}</div>
+                <div class="k-value" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">{{
+                    dostawa.order_ref or ('RUCH-' ~ dostawa.id[:8]) }}</div>
                 <div class="small text-muted" style="margin-top: 4px;">ID: {{ dostawa.id }}</div>
             </div>
 
@@ -98,30 +108,36 @@
             <div class="kpi-card">
                 <div class="k-label">Postęp rozliczenia</div>
                 <div id="kpiProcessedCount" class="k-value">{{ accepted_count }} / {{ total_count }}</div>
-                <div class="receipt-progress"><div id="kpiProgressFill" style="width: {{ progress }}%;"></div></div>
+                <div class="receipt-progress">
+                    <div id="kpiProgressFill" style="width: {{ progress }}%;"></div>
+                </div>
             </div>
 
             <div class="kpi-card">
                 <div class="k-label">Status</div>
                 {% if dostawa.status == 'OCZEKUJE' %}
-                    <span class="premium-badge badge-warning">OCZEKUJE</span>
+                <span class="premium-badge badge-warning">OCZEKUJE</span>
                 {% elif dostawa.status == 'COMPLETED' %}
-                    <span class="premium-badge badge-success">COMPLETED</span>
+                <span class="premium-badge badge-success">COMPLETED</span>
                 {% else %}
-                    <span class="premium-badge badge-info">{{ dostawa.status }}</span>
+                <span class="premium-badge badge-info">{{ dostawa.status }}</span>
                 {% endif %}
-                <div id="kpiPendingCount" class="small text-muted" style="margin-top: 6px;">Do rozliczenia: {{ pending_count }}</div>
+                <div id="kpiPendingCount" class="small text-muted" style="margin-top: 6px;">Do rozliczenia: {{
+                    pending_count }}</div>
             </div>
         </div>
     </div>
 
     {% if pending_count > 0 %}
-    <div style="margin-bottom: 12px; padding: 12px 16px; border-radius: 10px; background: #fffbeb; border: 1px solid #fef3c7; color: #b45309; font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
+    <div
+        style="margin-bottom: 12px; padding: 12px 16px; border-radius: 10px; background: #fffbeb; border: 1px solid #fef3c7; color: #b45309; font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
         <span class="material-icons" style="font-size: 20px;">info</span>
-        <span id="receiptPendingMessage">Do rozliczenia pozostało jeszcze {{ pending_count }} pozycji z {{ total_count }}.</span>
+        <span id="receiptPendingMessage">Do rozliczenia pozostało jeszcze {{ pending_count }} pozycji z {{ total_count
+            }}.</span>
     </div>
     {% else %}
-    <div style="margin-bottom: 12px; padding: 12px 16px; border-radius: 10px; background: #ecfdf5; border: 1px solid #d1fae5; color: #065f46; font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
+    <div
+        style="margin-bottom: 12px; padding: 12px 16px; border-radius: 10px; background: #ecfdf5; border: 1px solid #d1fae5; color: #065f46; font-weight: 800; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
         <span class="material-icons" style="font-size: 20px;">check_circle</span>
         <span id="receiptPendingMessage">Wszystkie pozycje zostały rozliczone.</span>
     </div>
@@ -130,13 +146,21 @@
     <div class="receipt-list">
         {% for item in dostawa.items_parsed %}
         {% set idx = loop.index0 %}
-        {% set qty = item.get('netWeight') if item.get('netWeight') else (item.get('amount') if item.get('amount') else (item.get('quantity') if item.get('quantity') else item.get('unitsPerPallet'))) %}
-        {% set qty_unit = 'szt' if item.get('packageForm') == 'packaging' or item.get('unit') == 'szt' or item.get('type') == 'opakowanie' else 'kg' %}
-        {% set dprod = item.get('data_produkcji')[:10] if item.get('data_produkcji') and item.get('data_produkcji') is string else (item.get('data_produkcji').strftime('%Y-%m-%d') if item.get('data_produkcji') else '') %}
-        {% set dexp = item.get('data_przydatnosci')[:10] if item.get('data_przydatnosci') and item.get('data_przydatnosci') is string else (item.get('data_przydatnosci').strftime('%Y-%m-%d') if item.get('data_przydatnosci') else '') %}
-        {% set pallet_status = item.get('pallet_status') or ('STORED' if item.get('putaway_confirmed_at') else ('PUTAWAY_PENDING' if item.get('putaway_suggested_location') else ('IN_RECEPTION_ZONE' if item.get('nr_palety') else 'AWAITING_LABEL'))) %}
+        {% set qty = item.get('netWeight') if item.get('netWeight') else (item.get('amount') if item.get('amount') else
+        (item.get('quantity') if item.get('quantity') else item.get('unitsPerPallet'))) %}
+        {% set qty_unit = 'szt' if item.get('packageForm') == 'packaging' or item.get('unit') == 'szt' or
+        item.get('type') == 'opakowanie' else 'kg' %}
+        {% set dprod = item.get('data_produkcji')[:10] if item.get('data_produkcji') and item.get('data_produkcji') is
+        string else (item.get('data_produkcji').strftime('%Y-%m-%d') if item.get('data_produkcji') else '') %}
+        {% set dexp = item.get('data_przydatnosci')[:10] if item.get('data_przydatnosci') and
+        item.get('data_przydatnosci') is string else (item.get('data_przydatnosci').strftime('%Y-%m-%d') if
+        item.get('data_przydatnosci') else '') %}
+        {% set pallet_status = item.get('pallet_status') or ('STORED' if item.get('putaway_confirmed_at') else
+        ('PUTAWAY_PENDING' if item.get('putaway_suggested_location') else ('IN_RECEPTION_ZONE' if item.get('nr_palety')
+        else 'AWAITING_LABEL'))) %}
 
-        <div id="row_{{ idx }}" class="receipt-item{% if item.accepted %} done{% elif item.rejected %} rejected{% endif %}">
+        <div id="row_{{ idx }}"
+            class="receipt-item{% if item.accepted %} done{% elif item.rejected %} rejected{% endif %}">
             <div class="receipt-head">
                 <div class="receipt-left">
                     <span class="idx-badge">{{ loop.index }}</span>
@@ -150,13 +174,17 @@
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
                     {% if pallet_status == 'AWAITING_LABEL' %}
-                    <span class="premium-badge" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d;">AWAITING_LABEL</span>
+                    <span class="premium-badge"
+                        style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d;">AWAITING_LABEL</span>
                     {% elif pallet_status == 'IN_RECEPTION_ZONE' %}
-                    <span class="premium-badge" style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">IN_RECEPTION_ZONE</span>
+                    <span class="premium-badge"
+                        style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;">IN_RECEPTION_ZONE</span>
                     {% elif pallet_status == 'PUTAWAY_PENDING' %}
-                    <span class="premium-badge" style="background:#ffedd5; color:#9a3412; border:1px solid #fdba74;">PUTAWAY_PENDING</span>
+                    <span class="premium-badge"
+                        style="background:#ffedd5; color:#9a3412; border:1px solid #fdba74;">PUTAWAY_PENDING</span>
                     {% elif pallet_status == 'STORED' %}
-                    <span class="premium-badge" style="background:#dcfce7; color:#166534; border:1px solid #86efac;">STORED</span>
+                    <span class="premium-badge"
+                        style="background:#dcfce7; color:#166534; border:1px solid #86efac;">STORED</span>
                     {% endif %}
                     {% if item.accepted %}
                     <span class="done-badge">
@@ -178,25 +206,34 @@
 
             {% if item.accepted %}
             <!-- Accepted state view with assigned pallet ID and reprint action -->
-            <div style="padding: 15px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 15px; background: #f0fdf4;">
+            <div
+                style="padding: 15px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 15px; background: #f0fdf4;">
                 <div>
                     <div style="font-size: 0.95rem; font-weight: 800; color: #15803d;">
-                        ID palety (SSCC): <span style="font-family: monospace; font-size: 1.05rem; background: #dcfce7; padding: 2px 6px; border-radius: 4px;">{{ item.nr_palety or '---' }}</span>
+                        ID palety (SSCC): <span
+                            style="font-family: monospace; font-size: 1.05rem; background: #dcfce7; padding: 2px 6px; border-radius: 4px;">{{
+                            item.nr_palety or '---' }}</span>
                     </div>
                     <div style="font-size: 0.8rem; color: #166534; margin-top: 4px;">
                         Przyjęto na lokalizację: <strong>{{ item.lokalizacja_przyjecia or '---' }}</strong>
                         {% if item.nr_partii %}| Partia: <strong>{{ item.nr_partii }}</strong>{% endif %}
                         {% if item.return_document_id %}
-                        <span>Wydano: {{ item.original_quantity }} · Przyjęto: {{ item.accepted_quantity }} · Nie przyjęto: {{ item.unaccepted_quantity }}.
-                        <a href="/magazyn-dostawy/przyjecie-ruchu/{{ item.return_document_id }}?linia=ALL">Zwrot różnicy</a> · {{ item.quantity_reason }}</span>
+                        <span>Wydano: {{ item.original_quantity }} · Przyjęto: {{ item.accepted_quantity }} · Nie
+                            przyjęto: {{ item.unaccepted_quantity }}.
+                            <a href="/magazyn-dostawy/przyjecie-ruchu/{{ item.return_document_id }}?linia=ALL">Zwrot
+                                różnicy</a> · {{ item.quantity_reason }}</span>
                         {% endif %}
                         {% if item.accepted_by %}| Magazynier: <strong>{{ item.accepted_by }}</strong>{% endif %}
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <div style="display: flex; flex-direction: column;">
-                        <label style="font-size: 0.68rem; font-weight: 800; color: #15803d; text-transform: uppercase; margin-bottom: 3px;">Drukarka do dodruku</label>
-                        <select id="reprint_printer_{{ idx }}" class="premium-select" style="margin: 0; height: 34px; font-size: 0.8rem; border-color: #a7f3d0; width: 180px;" onchange="syncSelectedPrinter(this.value)">
+                        <label
+                            style="font-size: 0.68rem; font-weight: 800; color: #15803d; text-transform: uppercase; margin-bottom: 3px;">Drukarka
+                            do dodruku</label>
+                        <select id="reprint_printer_{{ idx }}" class="premium-select"
+                            style="margin: 0; height: 34px; font-size: 0.8rem; border-color: #a7f3d0; width: 180px;"
+                            onchange="syncSelectedPrinter(this.value)">
                             <option value="">-- WYBIERZ DRUKARKĘ --</option>
                             <option value="__PDF_PREVIEW__">Podglad / PDF (test)</option>
                             {% for pr in printers %}
@@ -204,7 +241,9 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <button id="reprint_btn_{{ idx }}" type="button" class="btn-reprint" style="height: 34px; margin-top: 14px;" onclick="reprintLabel(this, {{ idx }}, {{ (item.get('nr_palety') or item.get('sourcePalletNo'))|tojson }}, {{ item.get('productName')|tojson }}, {{ item.get('nr_partii')|tojson }}, {{ dprod|tojson }}, {{ dexp|tojson }}, {{ qty }}, {{ 'packaging' if item.get('packageForm') == 'packaging' else 'surowiec'|tojson }})">
+                    <button id="reprint_btn_{{ idx }}" type="button" class="btn-reprint"
+                        style="height: 34px; margin-top: 14px;"
+                        onclick="reprintLabel(this, {{ idx }}, {{ (item.get('nr_palety') or item.get('sourcePalletNo'))|tojson }}, {{ item.get('productName')|tojson }}, {{ item.get('nr_partii')|tojson }}, {{ dprod|tojson }}, {{ dexp|tojson }}, {{ qty }}, {{ 'packaging' if item.get('packageForm') == 'packaging' else 'surowiec'|tojson }})">
                         <span class="material-icons" style="font-size: 16px;">print</span>
                         Dodrukuj etykietę (2 szt)
                     </button>
@@ -215,38 +254,50 @@
             <!-- Rejected state view -->
             <div style="padding: 15px; background: #fef2f2; color: #991b1b;">
                 <div style="font-weight: 800;">Pozycja została odrzucona</div>
-                <div style="font-size: 0.85rem; margin-top: 4px;">Powód: <strong>{{ item.rejected_reason or 'Brak podanego powodu' }}</strong></div>
-                {% if item.rejected_by %}<div style="font-size: 0.8rem; margin-top: 2px;">Odrzucił: <strong>{{ item.rejected_by }}</strong> o {{ item.rejected_at }}</div>{% endif %}
+                <div style="font-size: 0.85rem; margin-top: 4px;">Powód: <strong>{{ item.rejected_reason or 'Brak
+                        podanego powodu' }}</strong></div>
+                {% if item.rejected_by %}<div style="font-size: 0.8rem; margin-top: 2px;">Odrzucił: <strong>{{
+                        item.rejected_by }}</strong> o {{ item.rejected_at }}</div>{% endif %}
             </div>
 
             {% else %}
             <!-- Editable pending state view -->
-            {% set user_role = (session.get('rola') or session.get('role') or '')|lower|trim %}
-            {% set can_manual_accept = user_role in ['masteradmin', 'admin', 'zarzad', 'kierownik', 'lider', 'magazynier'] or (item.return_approval_login and item.return_approval_login|lower == session.get('login', '')|lower) %}
+            {% set can_manual_accept = can_accept_transfer_base|default(false) or (item.return_approval_login and
+            item.return_approval_login|lower == session.get('login', '')|lower) %}
 
             {% if not is_external and not can_manual_accept %}
             <!-- Magazynier / Standardowy użytkownik - Tylko skanowanie (wpisywanie ręczne ukryte) -->
-            <div style="padding: 16px 20px; background: #f8fafc; border-radius: 12px; border: 1.5px dashed #cbd5e1; margin: 10px 14px 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+            <div
+                style="padding: 16px 20px; background: #f8fafc; border-radius: 12px; border: 1.5px dashed #cbd5e1; margin: 10px 14px 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
                 <div style="display: flex; align-items: center; gap: 12px;">
-                    <div style="width: 42px; height: 42px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 4px rgba(37,99,235,0.1);">
+                    <div
+                        style="width: 42px; height: 42px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 2px 4px rgba(37,99,235,0.1);">
                         <span class="material-icons" style="font-size: 24px;">qr_code_scanner</span>
                     </div>
                     <div>
-                        <div style="font-weight: 800; color: #1e293b; font-size: 0.95rem;">Wymagane zeskanowanie palety skanerem</div>
+                        <div style="font-weight: 800; color: #1e293b; font-size: 0.95rem;">Wymagane zeskanowanie palety
+                            skanerem</div>
                         <div style="font-size: 0.82rem; color: #64748b; margin-top: 2px;">
-                            Skąd: <strong>{{ item.sourceSpot or (dostawa.lokalizacja_z if dostawa.lokalizacja_z and dostawa.lokalizacja_z != 'WIELE' else '---') }}</strong>
-                            | SSCC: <strong style="font-family: monospace; color: #1e40af;">{{ item.nr_palety or item.sourcePalletNo or '---' }}</strong>
+                            Skąd: <strong>{{ item.sourceSpot or (dostawa.lokalizacja_z if dostawa.lokalizacja_z and
+                                dostawa.lokalizacja_z != 'WIELE' else '---') }}</strong>
+                            | SSCC: <strong style="font-family: monospace; color: #1e40af;">{{ item.nr_palety or
+                                item.sourcePalletNo or '---' }}</strong>
                         </div>
                     </div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 0.78rem; font-weight: 700; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
+                    <span
+                        style="font-size: 0.78rem; font-weight: 700; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;">
                         <span class="material-icons" style="font-size: 16px;">lock</span> Wpisywanie ręczne zablokowane
                     </span>
-                    <a href="{{ url_for('scanner.scanner_ui', linia=linia) }}" class="btn-premium" style="font-size: 0.82rem; padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;" title="Otwórz skaner">
+                    <a href="{{ url_for('scanner.scanner_ui', linia=linia) }}" class="btn-premium"
+                        style="font-size: 0.82rem; padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;"
+                        title="Otwórz skaner">
                         <span class="material-icons" style="font-size: 16px;">photo_camera</span> Otwórz skaner
                     </a>
-                    <button id="reject_btn_{{ idx }}" type="button" class="btn-reject" style="font-size: 0.82rem; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;" onclick='rejectItem({{ item.get("id")|tojson }}, {{ idx }})' title="Odrzuć pozycję ze zlecenia">
+                    <button id="reject_btn_{{ idx }}" type="button" class="btn-reject"
+                        style="font-size: 0.82rem; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;"
+                        onclick='rejectItem({{ item.get("id")|tojson }}, {{ idx }})' title="Odrzuć pozycję ze zlecenia">
                         <span class="material-icons" style="font-size: 16px;">block</span> Odrzuć pozycję
                     </button>
                 </div>
@@ -257,7 +308,8 @@
                 {% if not is_external %}
                 <div class="field-box source">
                     <label for="src_{{ idx }}">Skąd (z etapu 1)</label>
-                    <input id="src_{{ idx }}" type="text" readonly value="{{ item.sourceSpot or (dostawa.lokalizacja_z if dostawa.lokalizacja_z and dostawa.lokalizacja_z != 'WIELE' else '---') }}">
+                    <input id="src_{{ idx }}" type="text" readonly
+                        value="{{ item.sourceSpot or (dostawa.lokalizacja_z if dostawa.lokalizacja_z and dostawa.lokalizacja_z != 'WIELE' else '---') }}">
                 </div>
                 {% endif %}
 
@@ -278,30 +330,41 @@
             </div>
 
             {% if item.return_approval_login %}
-            <p role="status"><strong>Zwrot nieprzyjętej różnicy.</strong> Zatwierdza wydający: {{ item.return_approval_login }}.
+            <p role="status"><strong>Zwrot nieprzyjętej różnicy.</strong> Zatwierdza wydający: {{
+                item.return_approval_login }}.
                 Powód: {{ item.return_reason }}. Paleta źródłowa: {{ item.return_parent_sscc }}.</p>
             {% else %}
             <div class="acceptance-inputs-row" style="margin:12px 0; flex-wrap:wrap">
                 <div class="field-box">
                     <label for="received_qty_{{ idx }}">Faktycznie przyjęta ilość (wydano {{ qty }})</label>
-                    <input id="received_qty_{{ idx }}" type="number" min="0.001" max="{{ qty }}" step="0.001" value="{{ qty }}">
+                    <input id="received_qty_{{ idx }}" type="number" min="0.001" max="{{ qty }}" step="0.001"
+                        value="{{ qty }}">
                 </div>
                 <div class="field-box" style="flex:1">
                     <label for="quantity_reason_{{ idx }}">Powód różnicy (wymagany przy zmianie ilości)</label>
-                    <input id="quantity_reason_{{ idx }}" type="text" maxlength="500" placeholder="np. część palety nieprzyjęta">
+                    <input id="quantity_reason_{{ idx }}" type="text" maxlength="500"
+                        placeholder="np. część palety nieprzyjęta">
                 </div>
             </div>
-            <p style="font-size:.8rem;color:#64748b">Różnica nie trafi na dostępny stan. Powstanie zwrot do miejsca wydania, oczekujący na zatwierdzenie przez wydającego.</p>
+            <p style="font-size:.8rem;color:#64748b">Różnica nie trafi na dostępny stan. Powstanie zwrot do miejsca
+                wydania, oczekujący na zatwierdzenie przez wydającego.</p>
             {% endif %}
             <div class="bottom-row-grid">
                 <div class="acceptance-inputs-row">
                     <div class="field-box loc strong">
                         <label for="loc_{{ idx }}">Lokalizacja odstawienia</label>
-                        <input id="loc_{{ idx }}" type="text" placeholder="np. R040101" value="{{ item.lokalizacja_przyjecia or (item.targetSpot if item.return_approval_login else '') }}" list="locationSuggestionsList" oninput="handleLocationSuggestInput(this)" onfocus="queueLocationSuggestions(this.value)" autocomplete="off">
+                        <input id="loc_{{ idx }}" type="text" placeholder="np. R040101"
+                            value="{{ item.lokalizacja_przyjecia or (item.targetSpot if item.return_approval_login else '') }}"
+                            list="locationSuggestionsList" oninput="handleLocationSuggestInput(this)"
+                            onfocus="queueLocationSuggestions(this.value)" autocomplete="off">
                     </div>
                     <div>
-                        <label style="font-size: 0.72rem; font-weight: 800; color: #0f766e; text-transform: uppercase; margin-bottom: 5px; display: block; letter-spacing: 0.4px;">Drukarka do etykiet</label>
-                        <select id="preprint_printer_{{ idx }}" class="premium-select" style="margin: 0; height: 38px; font-size: 0.85rem; border-color: #99f6e4; background: #ffffff;" onchange="syncSelectedPrinter(this.value)">
+                        <label
+                            style="font-size: 0.72rem; font-weight: 800; color: #0f766e; text-transform: uppercase; margin-bottom: 5px; display: block; letter-spacing: 0.4px;">Drukarka
+                            do etykiet</label>
+                        <select id="preprint_printer_{{ idx }}" class="premium-select"
+                            style="margin: 0; height: 38px; font-size: 0.85rem; border-color: #99f6e4; background: #ffffff;"
+                            onchange="syncSelectedPrinter(this.value)">
                             <option value="">-- WYBIERZ DRUKARKĘ --</option>
                             <option value="__PDF_PREVIEW__">Podglad / PDF (test)</option>
                             {% for pr in printers %}
@@ -311,15 +374,18 @@
                     </div>
                 </div>
                 <div class="acceptance-buttons-single-row">
-                    <button id="print_btn_{{ idx }}" type="button" class="btn-reprint" onclick="preprintLabel(this, {{ idx }}, {{ (item.get('nr_palety') or item.get('sourcePalletNo'))|tojson }}, {{ item.get('productName')|tojson }}, {{ qty or 0 }}, {{ 'packaging' if item.get('packageForm') == 'packaging' else 'surowiec'|tojson }})">
+                    <button id="print_btn_{{ idx }}" type="button" class="btn-reprint"
+                        onclick="preprintLabel(this, {{ idx }}, {{ (item.get('nr_palety') or item.get('sourcePalletNo'))|tojson }}, {{ item.get('productName')|tojson }}, {{ qty or 0 }}, {{ 'packaging' if item.get('packageForm') == 'packaging' else 'surowiec'|tojson }})">
                         <span class="material-icons" style="font-size: 16px;">print</span>
                         Drukuj etykiety (2 szt)
                     </button>
-                    <button id="btn_{{ idx }}" type="button" class="btn-confirm" onclick='acceptItemClick({{ item.get("id")|tojson }}, {{ idx }}, {{ item.get("productName")|tojson }}, {{ qty|float }}, {{ "packaging" if item.get("packageForm") == "packaging" else "surowiec"|tojson }})'>
+                    <button id="btn_{{ idx }}" type="button" class="btn-confirm"
+                        onclick='acceptItemClick({{ item.get("id")|tojson }}, {{ idx }}, {{ item.get("productName")|tojson }}, {{ qty|float }}, {{ "packaging" if item.get("packageForm") == "packaging" else "surowiec"|tojson }})'>
                         <span class="material-icons" style="font-size: 18px;">check_circle</span>
                         Potwierdź przyjęcie
                     </button>
-                    <button id="reject_btn_{{ idx }}" type="button" class="btn-reject" onclick='rejectItem({{ item.get('id')|tojson }}, {{ idx }})'>
+                    <button id="reject_btn_{{ idx }}" type="button" class="btn-reject" onclick='rejectItem({{ item.get('
+                        id')|tojson }}, {{ idx }})'>
                         <span class="material-icons" style="font-size: 18px;">block</span>
                         Odrzuć pozycję
                     </button>
@@ -347,7 +413,7 @@
                     <select id="modalPrinterSelect" class="premium-select">
                         <option value="">Brak wydruku (pomiń)</option>
                         {% for printer in printers %}
-                            <option value="{{ printer.id }}">{{ printer.nazwa }}</option>
+                        <option value="{{ printer.id }}">{{ printer.nazwa }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -364,16 +430,16 @@
 </div>
 
 <script>
-window.PRZYJECIE_RUCHU_CONFIG = {
-    isExternalDelivery: {{ 'true' if is_external else 'false' }},
-    dostawaId: {{ dostawa.id|tojson }},
-    linia: {{ linia|tojson }},
-    totalCount: {{ total_count|int }},
-    postListUrl: {{ (url_for('magazyn_dostawy.reception_view', linia=linia) if is_external else url_for('magazyn_dostawy.lista_dostaw', linia=linia))|tojson }},
-    labelPreviewBaseUrl: {{ url_for('magazyn_dostawy.podglad_etykiety')|tojson }},
-    reprintEndpointUrl: {{ url_for('magazyn_dostawy.dodruk_etykiet')|tojson }},
+    window.PRZYJECIE_RUCHU_CONFIG = {
+        isExternalDelivery: {{ 'true' if is_external else 'false' }},
+    dostawaId: { { dostawa.id | tojson } },
+    linia: { { linia | tojson } },
+    totalCount: { { total_count | int } },
+    postListUrl: { { (url_for('magazyn_dostawy.reception_view', linia = linia) if is_external else url_for('magazyn_dostawy.lista_dostaw', linia = linia))| tojson } },
+    labelPreviewBaseUrl: { { url_for('magazyn_dostawy.podglad_etykiety') | tojson } },
+    reprintEndpointUrl: { { url_for('magazyn_dostawy.dodruk_etykiet') | tojson } },
     pdfPreviewPrinterId: '__PDF_PREVIEW__',
-    pendingPrintItems: {{ pending_print_items|tojson }}
+        pendingPrintItems: { { pending_print_items | tojson } }
 };
 </script>
 <script src="{{ url_for('static', filename='js/magazyn_dostawy/przyjecie_ruchu.js', v=static_version) }}"></script>

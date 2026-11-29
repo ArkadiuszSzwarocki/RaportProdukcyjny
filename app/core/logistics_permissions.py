@@ -87,7 +87,19 @@ def enforce_logistics_permissions(default_line='ALL'):
             return jsonify(success=False, error='forbidden'), 403
     if request.endpoint in {'magazyn_dostawy.api_draft_check', 'agro_warehouse.suggest_location'}:
         write = False
-    halls = ('PSD', 'AGRO', 'OSIP') if line == 'ALL' else (line,)
-    if not all(_page_allowed(hall, 'magazyn', write=write) for hall in halls):
+    from app.core.transfer_receipt_permissions import central_transfer_hall_allowed
+    if line == 'ALL':
+        allowed = any(
+            central_transfer_hall_allowed(hall, write=write, page_checker=_page_allowed)
+            for hall in ('PSD', 'AGRO')
+        )
+        if not allowed:
+            return jsonify(success=False, error='forbidden'), 403
+        return None
+    if line in {'PSD', 'AGRO'}:
+        if not central_transfer_hall_allowed(line, write=write, page_checker=_page_allowed):
+            return jsonify(success=False, error='forbidden'), 403
+        return None
+    if not _page_allowed(line, 'magazyn', write=write):
         return jsonify(success=False, error='forbidden'), 403
     return None
