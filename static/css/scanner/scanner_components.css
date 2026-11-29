@@ -955,30 +955,6 @@
   min-width: 40px;
 }
 
-.scn-lp01-presets {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.scn-lp01-preset-btn {
-  flex: 1;
-  padding: 8px 0;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.scn-lp01-preset-btn--max {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-weight: 800;
-}
-
 .scn-lp01-film-box {
   margin: 12px 0;
   padding: 12px;
@@ -1211,4 +1187,105 @@
 .scn-hb-footer-tag {
   font-weight: 700;
   color: #60a5fa;
+}
+
+/* LP01: fixed header/actions with an independently scrollable form. */
+#lp01ModalOverlay {
+  z-index: 100010;
+  box-sizing: border-box;
+  padding: 20px;
+  overflow: hidden;
+}
+#lp01ModalOverlay .scn-lp01-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+}
+#lp01ModalOverlay .scn-light-header {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 16px 20px;
+  background: #f8fafc;
+  gap: 12px;
+}
+#lp01ModalOverlay .scn-light-title { font-size: 17px; min-width: 0; }
+#lp01ModalOverlay .scn-light-close {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+}
+#lp01ModalOverlay .scn-lp01-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+#lp01ModalOverlay .scn-lp01-body > * { min-width: 0; margin: 0; }
+#lp01ModalOverlay .scn-light-info-name { overflow-wrap: anywhere; line-height: 1.5; }
+#lp01ModalOverlay .scn-light-info-meta { flex-direction: column; gap: 4px; margin-top: 8px; }
+#lp01ModalOverlay .scn-lp01-film-box { grid-column: 1 / -1; padding: 16px; border: 1px solid #dbeafe; }
+#lp01ModalOverlay .scn-lp01-film-box[hidden] { display: none; }
+#lp01ModalOverlay .scn-lp01-film-box label { display: block; font-size: 13px; font-weight: 700; }
+#lp01ModalOverlay .scn-lp01-film-box small { display: block; line-height: 1.5; color: #475569; }
+#lp01ModalOverlay .scn-lp01-select,
+#lp01ModalOverlay .scn-lp01-prev-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  margin: 6px 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+}
+#lp01ModalOverlay .scn-lp01-qty-input { width: 0; min-width: 0; min-height: 48px; }
+#lp01ModalOverlay .scn-lp01-qty-input[readonly] { background: #f1f5f9; }
+#lp01ModalOverlay .scn-lp01-status { font-size: 13px; line-height: 1.5; }
+#lp01ModalOverlay .scn-lp01-error { overflow-wrap: anywhere; }
+#lp01ModalOverlay .scn-light-actions {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 14px 20px;
+  background: #fff;
+}
+#lp01ModalOverlay .scn-light-actions button { min-height: 44px; justify-content: center; }
+@media (max-width: 600px) {
+  #lp01ModalOverlay { padding: 8px; }
+  #lp01ModalOverlay .scn-lp01-dialog {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+  #lp01ModalOverlay .scn-light-header { padding: 10px 12px; }
+  #lp01ModalOverlay .scn-light-title { font-size: 15px; }
+  #lp01ModalOverlay .scn-lp01-body { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 14px; }
+  #lp01ModalOverlay .scn-lp01-film-box { padding: 12px; }
+  #lp01ModalOverlay .scn-light-actions { padding: 10px 12px; gap: 8px; }
+  #lp01ModalOverlay .scn-light-actions button { padding: 10px 12px; font-size: 12px; }
+  #lp01ModalOverlay .scn-light-btn-primary { flex: 1; }
+}
+
+#lp01ModalOverlay .scn-light-actions .scn-light-btn-cancel {
+  flex: 0 0 80px;
+  width: 80px;
+  min-width: 0;
+  max-width: 80px;
+  box-sizing: border-box;
+}
+#lp01ModalOverlay .scn-light-actions .scn-light-btn-primary {
+  width: auto;
+  white-space: nowrap;
 }

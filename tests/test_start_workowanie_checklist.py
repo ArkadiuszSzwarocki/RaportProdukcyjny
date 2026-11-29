@@ -4,6 +4,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def fresh_machine_counter():
+    import time
+    with patch('app.blueprints.production.orders.get_latest_data', return_value={
+            'counter':0,'pallet_counter':0,'broker_connected':True,'last_update':time.time()}):
+        yield
+
+
 @pytest.mark.usefixtures("app", "authorized_workowanie_plan")
 class TestStartWorkowanieChecklist:
     @patch("app.blueprints.routes_production_orders.get_table_name", return_value="plan_produkcji_agro")
@@ -57,6 +65,8 @@ class TestStartWorkowanieChecklist:
         mock_cursor.fetchone.side_effect = [
             ("AGRO TEST", 1200, "Workowanie", date(2026, 5, 20), "AGRO", "zaplanowane", 0, 7, 3, "P001"),
             None,
+            (0,),  # No already-used roll.
+            None,  # No prepared roll to activate.
         ]
 
         with client.session_transaction() as sess:
@@ -82,6 +92,10 @@ class TestStartWorkowanieChecklist:
         executed_sql = "\n".join(str(call.args[0]) for call in mock_cursor.execute.call_args_list if call.args)
         assert "SET status='w toku'" in executed_sql
         assert "start_checklist_operator_login" in executed_sql
+        assert "start_machine_counter=CASE WHEN real_start IS NULL THEN %s ELSE start_machine_counter END" in executed_sql
+        start_update = next(call.args[0] for call in mock_cursor.execute.call_args_list
+                            if 'start_checklist_operator_login=%s' in call.args[0])
+        assert start_update.index('start_machine_counter=') < start_update.index('real_start=')
         assert "data_produkcji" in executed_sql
 
         assert mock_audit_log.called

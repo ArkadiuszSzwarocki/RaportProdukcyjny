@@ -20,6 +20,9 @@ def _is_db_reachable() -> bool:
     try:
         import mysql.connector
         from app.config import DB_CONFIG
+        from app.core.database import get_active_database_name
+        if get_active_database_name() == 'biblioteka':
+            return False
         conn = mysql.connector.connect(**DB_CONFIG)
         conn.close()
         return True
@@ -288,3 +291,24 @@ def sample_date():
 def sample_datetime():
     """Provide a sample datetime for testing."""
     return datetime(2026, 2, 7, 10, 30, 0)
+
+
+@pytest.fixture(autouse=True)
+def film_database_lock_for_mock_connections():
+    """Unit SQL recorders have no database session to acquire a named lock on."""
+    from unittest.mock import Mock,patch
+    from contextlib import ExitStack
+    from app.services.folio import machine_guard
+    originals={name:getattr(machine_guard,name) for name in (
+        'acquire_machine','release_machine','require_single_consuming_order')}
+    def wrap(name):
+        def call(resource,*args):
+            if isinstance(resource,Mock):
+                return None
+            return originals[name](resource,*args)
+        return call
+    with ExitStack() as stack:
+        for name in originals:
+            stack.enter_context(patch.object(machine_guard,name,side_effect=wrap(name)))
+            stack.enter_context(patch('app.services.folio_assignment_service.'+name,side_effect=wrap(name)))
+        yield

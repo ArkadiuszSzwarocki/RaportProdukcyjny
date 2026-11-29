@@ -162,6 +162,9 @@ class ProductionConsumptionService:
             p = cursor.fetchone()
             if not p:
                 return False, "Paleta nie została znaleziona lub została już wcześniej zużyta.", None
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                require_no_history(cursor,pallet_id)
 
             from app.core.shared_inventory_permissions import is_consumption_location
             last_location = str(p.get('lokalizacja') or '').strip()

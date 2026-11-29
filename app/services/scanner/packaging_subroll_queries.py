@@ -94,6 +94,11 @@ class PackagingSubrollQueries:
                 float(pallet.get('stan_magazynowy') or 0),
             )
             pallet.update(summary)
+            from app.services.film_quantity import conversion_weights, tape_weight_fields
+            weights = conversion_weights(cur)
+            pallet.update(tape_weight_fields(pallet.get('nazwa') or pallet.get('produkt'),pallet.get('stan_magazynowy') or 0,weights))
+            for roll in pallet.get('subrolls',[]):
+                roll.update(tape_weight_fields(pallet.get('nazwa') or pallet.get('produkt'),roll['ilosc_szt'],weights))
         except Exception:  # pylint: disable=broad-exception-caught
             pass
         finally:
@@ -111,6 +116,7 @@ class PackagingSubrollQueries:
         conn = app_db.get_db_connection()
         parent_sscc = None
         selected = None
+        film_assignment = None
         try:
             cur = conn.cursor(dictionary=True)
             try:
@@ -124,6 +130,11 @@ class PackagingSubrollQueries:
 
             if str(row.get('status') or '').upper() != 'NA_PALECIE':
                 lp01_id = row.get('lp01_opakowanie_id')
+                if lp01_id:
+                    cur.execute("SELECT id, plan_id, licznik_start FROM agro_plan_opakowania WHERE opakowanie_id=%s AND is_active=TRUE", (lp01_id,))
+                    links = cur.fetchall()
+                    if len(links) == 1:
+                        film_assignment = dict(links[0], role='prepared' if links[0]['licznik_start'] is None else 'active')
                 if lp01_id:
                     cur.execute(
                         "SELECT nr_palety FROM magazyn_opakowania WHERE id = %s LIMIT 1",
@@ -150,7 +161,11 @@ class PackagingSubrollQueries:
         pallet = ScannerResolutionService.lookup_by_location(parent_sscc, linia=linia)
         if pallet and selected:
             pallet = PackagingSubrollQueries.enrich_scanner_pallet(pallet)
+            selected = next((r for r in pallet.get('subrolls',[]) if r['id']==selected['id']), selected)
             pallet['selected_subroll'] = selected
+        if pallet:
+            pallet['scanned_roll_code'] = str(kod_rolki).strip().upper()
+            pallet['film_assignment'] = film_assignment
         return pallet
 
     @staticmethod
@@ -192,7 +207,10 @@ class PackagingSubrollQueries:
             )
             batch_txt = parent.get('nr_partii') or f"MATKA:{parent_sscc[-8:]}"
             roll_code = str(sub['kod_rolki'])
+            from app.services.film_quantity import conversion_weights, tape_weight_fields
+            weight_fields = tape_weight_fields(parent['nazwa'],sub['ilosc_szt'],conversion_weights(cur))
             return {
+                **weight_fields,
                 'id': sub['id'],
                 'linia': parent.get('linia') or linia,
                 'nr_palety': roll_code,

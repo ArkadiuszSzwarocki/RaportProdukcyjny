@@ -171,6 +171,10 @@ function updateItem(index, key, value) {
         }
 
         clearCopiedMarker(items[index], index);
+        if (['quantity', 'unit', 'productName'].includes(key)) {
+            delete items[index].filmWeightKg; delete items[index].filmBagWeightKg;
+            delete items[index].unit;
+        }
 
         if (key === 'quantity') {
             setItemQuantity(index, value);
@@ -180,6 +184,7 @@ function updateItem(index, key, value) {
         }
 
         if (key === 'unit') {
+            items[index].unit = value;
             const currentQuantity = getItemQuantity(items[index]);
             if (value === 'szt') {
                 items[index].packageForm = 'packaging';

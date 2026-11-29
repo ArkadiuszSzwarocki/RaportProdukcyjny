@@ -81,6 +81,21 @@ def skaner(sesja_id):
     )
 
 
+@inwentaryzacja_bp.route('/api/tasmy-przelicz', methods=['POST'])
+def api_tasmy_przelicz():
+    from app.services.film_quantity import pieces_from_kg, saved_bag_weight
+    data = request.get_json(silent=True) or {}
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        factor = saved_bag_weight(cursor, data.get('nazwa'))
+        pieces = pieces_from_kg(data.get('weight_kg'), factor)
+        return jsonify(success=True, pieces=pieces, bag_weight_kg=float(factor))
+    except ValueError as exc:
+        return jsonify(success=False, message=str(exc)), 400
+    finally:
+        conn.close()
+
 @inwentaryzacja_bp.route('/api/tasmy-przeliczniki', methods=['GET', 'POST'])
 def api_tasmy_przeliczniki():
     if request.method == 'GET':

@@ -561,7 +561,7 @@ class BucketMaluchService:
             except Exception:
                 pass
 
-            # Recalculate plan tonaz_rzeczywisty to include dumped bucket weight
+            # Bucket ingredients are already included in the declared batch weight.
             try:
                 table_plan = get_table_name('plan_produkcji', linia)
                 table_dosypki = get_table_name('dosypki', linia)
@@ -569,11 +569,10 @@ class BucketMaluchService:
                     f"""
                     UPDATE {table_plan} SET tonaz_rzeczywisty = 
                         COALESCE((SELECT SUM(waga) FROM {table_szarze} WHERE plan_id = %s), 0) + 
-                        COALESCE((SELECT SUM(kg) FROM {table_dosypki} WHERE plan_id = %s AND potwierdzone = 1 AND COALESCE(anulowana, 0) = 0), 0) +
-                        COALESCE((SELECT SUM(waga_calkowita) FROM wiaderka_maluchy WHERE plan_id = %s AND UPPER(linia) = '{'AGRO' if table_plan.endswith('_agro') else 'PSD'}' AND status = 'wrzucone_do_mieszalnika'), 0)
+                        COALESCE((SELECT SUM(kg) FROM {table_dosypki} WHERE plan_id = %s AND potwierdzone = 1 AND COALESCE(anulowana, 0) = 0), 0)
                     WHERE id = %s
                     """,
-                    (plan_id, plan_id, plan_id, plan_id)
+                    (plan_id, plan_id, plan_id)
                 )
                 conn.commit()
             except Exception:
@@ -781,7 +780,7 @@ class BucketMaluchService:
             except Exception:
                 pass
 
-            # Recalculate plan tonaz_rzeczywisty to include dumped bucket weight
+            # Bucket ingredients are already included in the declared batch weight.
             try:
                 table_plan = get_table_name('plan_produkcji', linia_norm)
                 table_dosypki = get_table_name('dosypki', linia_norm)
@@ -789,8 +788,7 @@ class BucketMaluchService:
                     f"""
                     UPDATE {table_plan} SET tonaz_rzeczywisty = 
                         COALESCE((SELECT SUM(waga) FROM {table_szarze} WHERE plan_id = %s), 0) + 
-                        COALESCE((SELECT SUM(kg) FROM {table_dosypki} WHERE plan_id = %s AND potwierdzone = 1 AND COALESCE(anulowana, 0) = 0), 0) +
-                        COALESCE((SELECT SUM(waga_calkowita) FROM wiaderka_maluchy WHERE plan_id = %s AND UPPER(linia) = '{'AGRO' if table_plan.endswith('_agro') else 'PSD'}' AND status = 'wrzucone_do_mieszalnika'), 0)
+                        COALESCE((SELECT SUM(kg) FROM {table_dosypki} WHERE plan_id = %s AND potwierdzone = 1 AND COALESCE(anulowana, 0) = 0), 0)
                     WHERE id = %s
                     """,
                     (effective_plan_id, effective_plan_id, effective_plan_id, effective_plan_id)

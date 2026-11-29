@@ -350,6 +350,12 @@ class WarehouseIndexController:
         finally:
             conn.close()
 
+        from app.services.film_quantity import conversion_weights, tape_weight_fields
+        film_weights = conversion_weights()
+        for item in items:
+            if str(item.get('type') or '').casefold() == 'opakowanie':
+                item.update(tape_weight_fields(item.get('productName'),item.get('amount') or 0,film_weights))
+
         if as_json and load_failed:
             return jsonify(success=False, message='Nie udało się pobrać pełnego stanu magazynu.'), 503
         fefo_pallets = DashboardService.get_expiring_pallets(date.today(), linia, days_threshold=30)

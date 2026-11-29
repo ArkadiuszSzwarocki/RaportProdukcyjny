@@ -289,6 +289,8 @@ function renderItems() {
                            style="width: 100%; height: 34px; ${quantityBorderStyle} border-radius: 4px; padding: 0 8px; font-size: 13px; text-align: right; font-weight: 700; box-sizing: border-box; min-width: 0;">
                 </td>
                 <td style="padding: 8px 10px; border: none; position: relative;">
+                    ${unitValue === 'kg' && item.is_manual ? `<button type="button" ${itemDisabledAttr} onclick="convertDeliveryFilmKg(${index})" style="margin:4px 0;padding:6px;border:1px solid #93c5fd;border-radius:6px;background:#eff6ff;color:#1d4ed8;white-space:normal;">Folia: przelicz kg → szt.</button>` : ''}
+                    ${item.filmWeightKg != null ? `<small style="display:block;">${escapeAttr(String(item.filmWeightKg))} kg → ${escapeAttr(String(quantityValue))} szt.</small>` : ''}
                     ${showWarning(validation.unit)}
                     <select ${itemDisabledAttr} onchange="updateItem(${index}, 'unit', this.value)"
                             style="width: 100%; height: 34px; ${unitBorderStyle} border-radius: 4px; padding: 0 8px; font-size: 13px; font-weight: 700; box-sizing: border-box; min-width: 0; background: white;">
@@ -537,3 +539,25 @@ function updateLiveTransferUI(statusInfo) {
     }
 }
 
+
+async function convertDeliveryFilmKg(index) {
+    const item = items[index];
+    if (READ_ONLY_MODE || !item || item.accepted || item.rejected) return;
+    const name = item.productName;
+    const weight = Number(String(getItemQuantity(item)).replace(',', '.'));
+    if (!name || !Number.isFinite(weight) || weight <= 0) { alert('Wybierz folię i podaj dodatnią wagę netto w kg.'); return; }
+    try {
+        const response = await fetch('/magazyn/inwentaryzacja/api/tasmy-przelicz', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({nazwa:name,weight_kg:weight})});
+        const result = await response.json();
+        if (!response.ok || !result.success) throw Error(result.message || 'Nie udało się przeliczyć folii.');
+        if (items[index] !== item || item.productName !== name || Number(getItemQuantity(item)) !== weight) return;
+        item.packageForm = 'packaging';
+        item.unit = 'szt';
+        item.type = 'opakowanie';
+        item.scannedType = 'opakowanie';
+        setItemQuantity(index, result.pieces);
+        item.filmWeightKg = weight;
+        item.filmBagWeightKg = result.bag_weight_kg;
+        saveDraftState(); renderItems();
+    } catch (error) { alert(error.message); }
+}

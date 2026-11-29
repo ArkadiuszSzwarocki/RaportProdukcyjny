@@ -10,9 +10,9 @@ from app.decorators import login_required
 from app.repositories.production_repository import log_plan_history
 from app.services.zasyp_etapy_service import ZasypEtapyService
 from werkzeug.security import check_password_hash
+from app.services.mqtt_service import get_latest_data
 
 def register_production_order_routes(production_bp, bezpieczny_powrot):
-    from app.services.mqtt_service import get_latest_data
 
     def _is_truthy(value):
         return str(value or '').strip().lower() in {'1', 'true', 'yes', 'on'}
@@ -39,6 +39,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
         Workowanie workuje z bufora. Jeśli na Zasyp jest inne zlecenie - pokaż info.
         """
         conn = get_db_connection()
+        machine_release=None
         try:
             role_lc = str(session.get('rola') or '').strip().lower()
             override_start_rule = request.form.get('override_start_rule') == '1'
@@ -290,13 +291,20 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         
                         if linia == 'AGRO':
                             try:
+                                from app.services.folio.counter_snapshot import require_global_counter
                                 latest_d = get_latest_data()
-                                start_counter = latest_d.get('counter', 0)
+                                start_counter = require_global_counter(latest_d)
                                 start_pallet_counter = latest_d.get('pallet_counter', 0)
-                            except Exception:
-                                pass
+                            except (ValueError, TypeError) as counter_error:
+                                flash(f'Start / wznowienie zablokowane: {counter_error}', 'error')
+                                return redirect(bezpieczny_powrot())
 
                     # Ensure only one active plan per section in this hall
+                    if sekcja == 'Workowanie' and linia == 'AGRO':
+                        from app.services.folio.machine_guard import acquire_machine,release_machine,require_single_consuming_order
+                        acquire_machine(conn)
+                        machine_release=release_machine
+                        require_single_consuming_order(cursor,id)
                     if not override_start_rule:
                         cursor.execute(f"UPDATE {table_plan} SET status='zaplanowane', real_stop=NULL WHERE sekcja=%s AND status='w toku'", (sekcja,))
                     if sekcja == 'Workowanie' and linia == 'AGRO':
@@ -305,10 +313,10 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                             f"""
                             UPDATE {table_plan}
                             SET status='w toku',
+                                start_machine_counter=CASE WHEN real_start IS NULL THEN %s ELSE start_machine_counter END,
                                 real_start=COALESCE(real_start, NOW()),
                                 real_stop=NULL,
                                 ostatnie_wznowienie=NOW(),
-                                start_machine_counter=COALESCE(NULLIF(start_machine_counter, 0), %s),
                                 start_pallet_counter=COALESCE(NULLIF(start_pallet_counter, 0), %s),
                                 start_checklist_operator_login=%s,
                                 start_checklist_operator_at=COALESCE(start_checklist_operator_at, NOW())
@@ -335,13 +343,19 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                             prep_row = cursor.fetchone()
                             if prep_row:
                                 from app.services.folio.folio_ledger_writer import FolioLedgerWriter
+                                from app.services.folio.folio_queries import FolioQueries
+                                cursor.execute(f"SELECT start_machine_counter FROM {table_plan} WHERE id=%s", (id,))
+                                anchor_row = cursor.fetchone()
+                                saved_start = anchor_row[0] if anchor_row else None
+                                effective_start = FolioQueries.resolve_effective_start_counter(
+                                    cursor, id, saved_start, start_counter)
                                 cursor.execute(
                                     "UPDATE agro_plan_opakowania SET licznik_start=%s WHERE id=%s",
-                                    (start_counter, prep_row[0]),
+                                    (effective_start, prep_row[0]),
                                 )
                                 cursor.execute(
                                     "UPDATE agro_workowanie_rozliczenie SET licznik_start=%s WHERE link_id=%s AND typ_zdarzenia='WSADZENIE'",
-                                    (start_counter, prep_row[0]),
+                                    (effective_start, prep_row[0]),
                                 )
                                 FolioLedgerWriter.record_foil_activation(
                                     cursor,
@@ -429,7 +443,11 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             flash('❌ Błąd uruchamiania zlecenia', 'danger')
         finally:
             try:
-                conn.close()
+                try:
+                    if machine_release:
+                        machine_release(conn)
+                finally:
+                    conn.close()
             except Exception:
                 pass
 
@@ -595,6 +613,9 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                 from app.services.folio.folio_queries import FolioQueries
                 from app.services.folio_service import FolioService
                 from app.services.mqtt_service import get_latest_data
+                from app.services.folio.counter_snapshot import require_global_counter
+                closing_snapshot = get_latest_data()
+                closing_counter = require_global_counter(closing_snapshot)
 
                 # Close any remaining active rolls for this plan
                 active_rolls = FolioService.get_active_rolls(id, external_conn=conn)
@@ -605,18 +626,18 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         if roll.get('is_prepared')
                         else request.form.get(f'pozostalo_szt_{link_id}')
                     )
-                    if form_pozostalo is not None and str(form_pozostalo).strip() != '':
-                        try:
-                            pozostalo_szt = float(str(form_pozostalo).replace(',', '.'))
-                        except Exception:
-                            pozostalo_szt = float(roll.get('szacowane_pozostalo', 0))
-                    else:
-                        pozostalo_szt = float(roll.get('szacowane_pozostalo', 0))
+                    try:
+                        if form_pozostalo is None or not str(form_pozostalo).strip():
+                            raise ValueError()
+                        pozostalo_szt = float(str(form_pozostalo).replace(',', '.'))
+                    except (TypeError, ValueError):
+                        raise ValueError('Wpisz faktyczną pozostałość na każdej używanej rolce folii, również 0.')
 
                     closed, close_error = FolioService.close_roll(
                         link_id=link_id,
                         pozostalo_szt=pozostalo_szt,
                         user_login=session.get('login', 'System'),
+                        custom_licznik_stop=closing_counter,
                         external_conn=conn,
                         label_jobs=roll_label_jobs,
                     )
@@ -631,14 +652,8 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
 
                 # Fetch stop counter
-                stop_counter = 0
-                stop_local = 0
-                try:
-                    latest_d = get_latest_data()
-                    stop_counter = latest_d.get('counter', 0)
-                    stop_local = latest_d.get('local_counter', 0)
-                except Exception:
-                    pass
+                stop_counter = closing_counter
+                stop_local = closing_snapshot.get('local_counter',0)
 
                 # Save stop_machine_counter and stop_local_counter
                 cursor.execute(
@@ -672,20 +687,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             if roll_label_jobs:
                 FolioService.print_closed_roll_labels(roll_label_jobs)
             
-            if str(linia).upper() == 'AGRO' and sekcja in ('Workowanie', 'Czyszczenie'):
-                try:
-                    from app.services.mqtt_service import publish_command
-                    from datetime import datetime
-                    topic = "iot-2/type/cMT2108X2/id/agroPakowaczka/send"
-                    payload = {
-                        "d": { "zerowanieLicznikow": [1] },
-                        "ts": datetime.now().isoformat()
-                    }
-                    publish_command(topic, payload)
-                    current_app.logger.info(f"[MQTT] Polecenie zerowania licznikow wyslane pomyslnie dla zlecenia: {id}")
-                except Exception as ex:
-                    current_app.logger.error(f"[MQTT] Blad podczas wysylania zerowania dla zlecenia {id}: {str(ex)}")
-            
+            # Per-order usage is a delta from the saved global counter; never reset hardware counters here.
             current_app.logger.info('Zakończono zlecenie ID=%s przez %s', id, session.get('login'))
             audit_log('Zakończył zlecenie', f'ID={id}, tonaz_rz={rzeczywista_waga} kg' + (f', zasypy_excel={zasyp_excel_kg} kg' if zasyp_excel_kg is not None else ''))
             try:
@@ -749,10 +751,12 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                 conn.rollback()
             except Exception:
                 pass
-            flash('❌ Błąd zakończenia zlecenia', 'danger')
+            error_message = str(e) if isinstance(e, ValueError) else 'Błąd zakończenia zlecenia'
+            flash(f'❌ {error_message}', 'danger')
             is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
             if is_ajax:
-                return jsonify({'success': False, 'message': 'Błąd zakończenia zlecenia'}), 500
+                return jsonify({'success': False, 'message': error_message}), (400 if isinstance(e, ValueError) else 500)
+            return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
         finally:
             try:
                 conn.close()

@@ -41,6 +41,7 @@ _simulated_offsets = {
     "counter": 0,
     "pallet_counter": 0
 }
+_test_counter_data = None
 
 
 def _safe_env_int(name, default):
@@ -304,7 +305,8 @@ def on_message(client, userdata, msg):
                 
                 real_counter = _pick_field(payload_data, "licznikGlobalny", default=None)
                 if real_counter is not None:
-                    _latest_machine_data["counter"] = int(real_counter) + _simulated_offsets["counter"]
+                    next_counter = int(real_counter) + _simulated_offsets["counter"]
+                    _latest_machine_data["counter"] = next_counter
 
                 local_counter = _pick_field(payload_data, "licznikLokalny", default=None)
                 if local_counter is not None:
@@ -539,23 +541,37 @@ def start_mqtt_bridge():
 
 
 def get_latest_data():
+    from app.core.instance_mode import counter_simulator_allowed
+    simulation_allowed = counter_simulator_allowed()
     with _data_lock:
-        return deepcopy(_latest_machine_data)
+        data = deepcopy(_latest_machine_data)
+        if simulation_allowed and _test_counter_data is not None:
+            data.update(_test_counter_data)
+            data['simulated'] = True
+            data['last_update'] = time.time()
+        return data
 
 def simulate_machine_data(add_counter=0, add_pallets=0, set_status="PRACA"):
     """
     Służy do symulacji pracy maszyny bez fizycznego podłączenia do MQTT.
     Pozwala m.in. przetestować rozliczanie zużycia folii.
     """
+    from app.core.instance_mode import counter_simulator_allowed
+    if not counter_simulator_allowed():
+        raise PermissionError('Symulator działa tylko lokalnie na bazie biblioteka_testowa.')
+    if type(add_counter) is not int or not 0 <= add_counter <= 100 or add_pallets != 0:
+        raise ValueError('Podaj od 0 do 100 worków; symulator nie dodaje palet.')
+    global _test_counter_data
     with _data_lock:
-        _simulated_offsets["counter"] += add_counter
-        _simulated_offsets["pallet_counter"] += add_pallets
-        
-        _latest_machine_data["counter"] += add_counter
-        _latest_machine_data["pallet_counter"] += add_pallets
-        if set_status:
-            _latest_machine_data["status"] = set_status
-        _latest_machine_data["last_update"] = time.time()
+        if _test_counter_data is None:
+            _test_counter_data = {
+                key: int(_latest_machine_data.get(key) or 0)
+                for key in ('counter', 'local_counter', 'pallet_counter')
+            }
+        _test_counter_data['counter'] += add_counter
+        _test_counter_data['local_counter'] += add_counter
+        _test_counter_data['status'] = 'TEST — PRACA'
+    return get_latest_data()
 
 def publish_command(topic: str, payload_dict: dict):
     """

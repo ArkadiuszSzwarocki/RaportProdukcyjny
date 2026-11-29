@@ -140,8 +140,14 @@ function filterTable(options = {}) {
         }
     });
 
+    const typeSelect = document.getElementById('warehouseTypeFilter');
+    if (typeSelect && typeSelect.dataset.ready !== '1') populateWarehouseTypeFilter();
+    const selectedType = typeSelect ? typeSelect.value : '';
+    if (typeSelect) localStorage.setItem('warehouse_packaging_filter', selectedType);
+
     // 1. Filtruj tablicę JavaScript
     let filtered = allWarehouseItems.filter(item => {
+        if (typeof matchesWarehouseType === 'function' && !matchesWarehouseType(item, selectedType)) return false;
         // Pogłębiona filtracja po powodach zablokowania
         if (typeof selectedBlockedReasons !== 'undefined' && Array.isArray(selectedBlockedReasons) && selectedBlockedReasons.length > 0) {
             const reason = (typeof getItemBlockReason === 'function') ? getItemBlockReason(item) : null;

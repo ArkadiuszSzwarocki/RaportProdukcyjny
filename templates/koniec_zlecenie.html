@@ -237,7 +237,7 @@
                 Rozliczenie aktywnej rolki folii
             </label>
             <p style="font-size: 12px; color: #15803d; margin: 0 0 10px 0;">
-                Zlecenie zostanie zakończone, a podpięta rolka automatycznie rozliczona. Zweryfikuj lub wpisz ile sztuk pozostało na rolce:
+                Wpisz faktycznie pozostałą ilość na każdej używanej rolce. Resztki pozostaną na LP01; zakończenie zlecenia nie wykonuje zwrotu do magazynu.
             </p>
             {% for roll in active_rolls_to_close %}
             <div style="background: #ffffff; padding: 10px; border-radius: 6px; border: 1px solid #dcfce7; margin-bottom: 8px;">
@@ -247,12 +247,14 @@
                         Pobrano: {{ roll.stan_poczatkowy|int }} szt.
                     </span>
                 </div>
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <label style="font-size: 12px; color: #475569; font-weight: 600;">Pozostało na rolce (szt.):</label>
-                    <input type="number" name="pozostalo_szt_{{ roll.link_id }}" min="0" step="1"
-                           value="{{ roll.szacowane_pozostalo|int }}"
-                           class="input-sm" style="width: 120px; padding: 6px 10px; border: 1px solid #86efac; border-radius: 4px; font-weight: bold;" required>
-                </div>
+                {% if roll.is_prepared %}
+                <p>Przygotowana, nieużywana — zwolnienie pełnych {{ roll.stan_poczatkowy|int }} szt. na LP01, bez zużycia.</p>
+                <input type="hidden" name="pozostalo_szt_{{ roll.link_id }}" value="{{ roll.stan_poczatkowy|int }}">
+                {% else %}
+                <label for="end-roll-{{ roll.link_id }}">Faktycznie pozostało na rolce (szt.)</label>
+                <input id="end-roll-{{ roll.link_id }}" type="number" name="pozostalo_szt_{{ roll.link_id }}" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" placeholder="Wpisz również 0" class="input-sm" style="width:100%;min-height:44px;box-sizing:border-box;" required>
+                <p style="font-size:12px;color:#475569;">{% if roll.telemetry_available %}Szacunek licznika: {{ roll.szacowane_pozostalo|int }} szt. — potwierdź fizycznie.{% else %}Brak aktualnej telemetrii — ilość wymaga sprawdzenia na rolce.{% endif %}</p>
+                {% endif %}
             </div>
             {% endfor %}
         </div>

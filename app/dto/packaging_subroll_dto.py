@@ -27,6 +27,9 @@ class SubrollDispatchCommand:
     roll_role: str = 'prepared'
     request_key: str | None = None
     previous_remaining: float | str | None = None
+    replacement_at: str | None = None
+    replacement_reason: str | None = None
+    recovery_reason: str | None = None
 
 
 @dataclass(frozen=True)

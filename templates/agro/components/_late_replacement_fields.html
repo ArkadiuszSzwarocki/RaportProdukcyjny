@@ -1,0 +1,11 @@
+<details style="grid-column:1/-1;margin:10px 0;">
+  <summary>Wymiana nastąpiła wcześniej — zarejestruj ją z opóźnieniem</summary>
+  <p>Wskaż rzeczywisty globalny licznik w chwili wymiany, nie liczbę worków z rolki. Ten stan zamknie poprzednią rolkę i rozpocznie następną. Nie zmienia ilości magazynowych wstecz.</p>
+  <label>Globalny licznik w chwili wymiany
+    <input name="replacement_at" type="number" min="0" step="1" placeholder="Np. 455, jeśli rolka rozpoczęła od 0">
+  </label>
+  <label>Powód spóźnionej rejestracji
+    <input name="replacement_reason" type="text" maxlength="500" placeholder="Np. wymieniono rolkę bez rejestracji">
+  </label>
+  <small>Puste pole licznika oznacza wymianę teraz. Wcześniejszy stan wymaga podania powodu. Sprawdź rzeczywistą rolkę i moment jej założenia.</small>
+</details>

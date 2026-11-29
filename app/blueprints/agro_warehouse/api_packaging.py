@@ -51,8 +51,10 @@ def edit_opakowanie():
                 il_val = float(ilosc)
             except Exception:
                 return (jsonify({'success': False, 'error': 'Nieprawidłowa ilość'}), 400)
-        AgroOpakowaniaService.edit_packaging(record_id, nazwa=nazwa, ilosc=il_val, lokalizacja=lokalizacja)
-        return jsonify({'success': True})
+        success=AgroOpakowaniaService.edit_packaging(record_id, nazwa=nazwa, ilosc=il_val, lokalizacja=lokalizacja)
+        return jsonify({'success':bool(success)}), 200 if success else 404
+    except ValueError as e:
+        return jsonify(success=False,error=str(e)),400
     except Exception as e:
         current_app.logger.error(f'Error in edit_opakowanie: {e}')
         return (jsonify({'success': False, 'error': str(e)}), 500)
@@ -89,8 +91,10 @@ def inventory_opakowanie():
         except Exception:
             return (jsonify({'success': False, 'error': 'Nieprawidłowa ilość'}), 400)
         worker = session.get('login')
-        AgroOpakowaniaService.adjust_packaging_inventory(record_id, qty, worker_login=worker, linia=linia)
-        return jsonify({'success': True})
+        success=AgroOpakowaniaService.adjust_packaging_inventory(record_id, qty, worker_login=worker, linia=linia)
+        return jsonify({'success':bool(success)}), 200 if success else 404
+    except ValueError as e:
+        return jsonify(success=False,error=str(e)),400
     except Exception as e:
         current_app.logger.error(f'Error in inventory_opakowanie: {e}')
         return (jsonify({'success': False, 'error': str(e)}), 500)

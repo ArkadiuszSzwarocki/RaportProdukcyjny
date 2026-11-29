@@ -8,6 +8,18 @@ class PackagingSubrollRepository:
     """Pure SQL operations for packaging pallet sub-rolls."""
 
     @staticmethod
+    def require_transactional_storage(cursor) -> None:
+        """Reject stock writes until the roll table supports rollback and row locks."""
+        cursor.execute(
+            "SELECT ENGINE AS engine FROM information_schema.TABLES "
+            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='magazyn_opakowania_rolki'"
+        )
+        row = cursor.fetchone()
+        engine = row.get('engine') if isinstance(row, dict) else (row[0] if row else None)
+        if str(engine or '').upper() != 'INNODB':
+            raise ValueError('Ewidencja rolek wymaga migracji magazyn_opakowania_rolki do InnoDB.')
+
+    @staticmethod
     def ensure_table(cursor) -> None:
         """Idempotently ensure magazyn_opakowania_rolki exists."""
         cursor.execute(
@@ -27,12 +39,12 @@ class PackagingSubrollRepository:
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 INDEX idx_mor_parent_status (parent_opakowanie_id, status),
                 INDEX idx_mor_lp01_opak (lp01_opakowanie_id)
-            )
+            ) ENGINE=InnoDB
             """
         )
 
     @staticmethod
-    def list_active_by_parent(cursor, parent_id: int) -> list[dict]:
+    def list_active_by_parent(cursor, parent_id: int, *, for_update: bool = False) -> list[dict]:
         """Return all active sub-rolls currently stored on a master pallet."""
         cursor.execute(
             """
@@ -41,7 +53,7 @@ class PackagingSubrollRepository:
             FROM magazyn_opakowania_rolki
             WHERE parent_opakowanie_id = %s AND status = 'NA_PALECIE'
             ORDER BY nr_rolki ASC, id ASC
-            """,
+            """ + (' FOR UPDATE' if for_update else ''),
             (parent_id,),
         )
         return cursor.fetchall() or []

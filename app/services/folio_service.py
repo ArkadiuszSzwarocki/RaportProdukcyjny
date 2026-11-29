@@ -20,12 +20,10 @@ from app.services.folio.folio_ledger_writer import FolioLedgerWriter
 
 
 def _get_mqtt_counter() -> int:
-    """Zwraca aktualny licznik MQTT lub 0 jeśli niedostępny."""
-    try:
-        from app.services.mqtt_service import get_latest_data
-        return int(get_latest_data().get('counter', 0) or 0)
-    except Exception:
-        return 0
+    """Return a valid current counter; missing telemetry must never become zero."""
+    from app.services.mqtt_service import get_latest_data
+    from app.services.folio.counter_snapshot import require_global_counter
+    return require_global_counter(get_latest_data())
 
 
 class FolioService:
@@ -52,7 +50,8 @@ class FolioService:
                        ap.stan_poczatkowy, ap.stan_koncowy, ap.is_active,
                        ap.licznik_start,
                        o.nazwa, o.stan_magazynowy AS stan_na_maszynie,
-                       o.lokalizacja,
+                       o.lokalizacja, o.nr_palety,
+                       (SELECT mor.kod_rolki FROM magazyn_opakowania_rolki mor WHERE mor.lp01_opakowanie_id=o.id ORDER BY mor.id DESC LIMIT 1) AS kod_rolki,
                        COALESCE(
                            (SELECT mar.komentarz FROM magazyn_agro_ruch mar WHERE mar.surowiec_id=o.id AND mar.typ_ruchu='POBRANIE_NA_MASZYNE' ORDER BY mar.id DESC LIMIT 1),
                            (SELECT mr.komentarz FROM magazyn_ruch mr WHERE mr.surowiec_id=o.id AND mr.typ_ruchu='POBRANIE_NA_MASZYNE' ORDER BY mr.id DESC LIMIT 1)
@@ -68,7 +67,15 @@ class FolioService:
             )
             rows = cursor.fetchall() or []
 
-            current_counter = _get_mqtt_counter()
+            from app.services.mqtt_service import get_latest_data
+            from app.services.folio.counter_snapshot import require_global_counter
+            latest = get_latest_data()
+            try:
+                current_counter = require_global_counter(latest)
+                telemetry_fresh = True
+            except ValueError:
+                current_counter = None
+                telemetry_fresh = False
 
             result = []
             for r in rows:
@@ -77,18 +84,23 @@ class FolioService:
                 licznik_start = int(r.get('licznik_start') or 0)
                 try:
                     source_meta = json.loads(r.get('source_metadata') or '{}')
+                    if not isinstance(source_meta,dict):
+                        source_meta = {}
                 except (ValueError, TypeError):
                     source_meta = {}
 
                 # Zużycie z licznika MQTT
                 live_zuzyte = 0
-                if not is_prepared and current_counter >= 0 and licznik_start >= 0 and current_counter >= licznik_start:
+                if not is_prepared and current_counter is not None and current_counter >= licznik_start >= 0:
                     live_zuzyte = current_counter - licznik_start
 
                 szacowane_pozostalo = max(stan_poczatkowy - live_zuzyte, 0)
 
                 result.append({
                     'is_prepared': is_prepared,
+                    'telemetry_available': telemetry_fresh and current_counter is not None and current_counter >= licznik_start,
+                    'kod_rolki': r.get('kod_rolki') or '',
+                    'roll_sscc': r.get('nr_palety') or '',
                     'source_sscc': source_meta.get('source_sscc', ''),
                     'assigned_by': r.get('assigned_by') or '',
                     'assigned_at': str(r.get('created_at') or ''),
@@ -101,6 +113,9 @@ class FolioService:
                     'licznik_start': licznik_start,
                     'current_counter': current_counter,
                     'live_zuzyte': live_zuzyte,
+                    'counter_excess': max(live_zuzyte - stan_poczatkowy, 0),
+                    'reserved_szt': min(live_zuzyte, stan_poczatkowy) if telemetry_fresh and current_counter >= licznik_start and not is_prepared else 0,
+                    'available_remaining_szt': szacowane_pozostalo if is_prepared or (telemetry_fresh and current_counter >= licznik_start) else None,
                     'szacowane_pozostalo': szacowane_pozostalo,
                 })
             return result
@@ -132,7 +147,22 @@ class FolioService:
                 """,
                 (plan_id,)
             )
-            return cursor.fetchall() or []
+            rows = cursor.fetchall() or []
+            cursor.execute("SELECT komentarz,autor_login,autor_data FROM magazyn_agro_ruch "
+                           "WHERE plan_id=%s AND typ_ruchu='WYJASNIENIE_FOLII' ORDER BY id",(plan_id,))
+            notes = cursor.fetchall() or []
+            indexed = {row['id']:row for row in rows}
+            for note in notes:
+                try:
+                    data = json.loads(note.get('komentarz') or '{}')
+                    target = indexed.get(int(data.get('settlement_id')))
+                    if target is not None:
+                        target.setdefault('explanations',[]).append({
+                            'reason':data.get('reason',''),'author':note.get('autor_login'),
+                            'created_at':str(note.get('autor_data') or '')})
+                except (ValueError, TypeError, AttributeError):
+                    continue
+            return rows
         finally:
             conn.close()
 
@@ -148,7 +178,7 @@ class FolioService:
             cursor.execute(
                 """
                 SELECT
-                    COALESCE(SUM(CASE WHEN typ_zdarzenia='WSADZENIE' THEN stan_przed ELSE 0 END), 0) AS suma_pobranych,
+                    COALESCE(SUM(CASE WHEN typ_zdarzenia IN ('WSADZENIE','KOREKTA_ILOSCI') THEN stan_przed ELSE 0 END), 0) AS suma_pobranych,
                     COALESCE(SUM(CASE WHEN typ_zdarzenia='ZAMKNIECIE' THEN zuzyte_worki ELSE 0 END), 0) AS suma_zuzyto,
                     COALESCE(SUM(straty_worki), 0) AS suma_strat,
                     COALESCE(SUM(pozostalo_na_rolce), 0) AS suma_pozostalo
@@ -168,7 +198,7 @@ class FolioService:
             conn.close()
 
     @staticmethod
-    def close_roll(link_id: int, pozostalo_szt: float, user_login: str, custom_licznik_start=None, custom_licznik_stop=None, *, external_conn=None, label_jobs=None) -> tuple[bool, str]:
+    def close_roll(link_id: int, pozostalo_szt: float, user_login: str, custom_licznik_start=None, custom_licznik_stop=None, *, external_conn=None, label_jobs=None, counter_error_reason=None, reconcile_empty=False) -> tuple[bool, str]:
         """
         Zamyka aktywną rolkę folii.
         - Zapisuje stan końcowy w `agro_plan_opakowania`.
@@ -202,35 +232,88 @@ class FolioService:
             opakowanie_id = link['opakowanie_id']
             opak_nazwa = link.get('opak_nazwa') or ''
             stan_poczatkowy = float(link.get('stan_poczatkowy') or 0)
+            if not math.isfinite(stan_poczatkowy) or stan_poczatkowy <= 0:
+                raise ValueError('Nieprawidłowa ilość początkowa rolki. Wymagana weryfikacja historii.')
+            actual_stock = link.get('stan_na_maszynie')
+            if actual_stock is not None and float(actual_stock) != stan_poczatkowy:
+                raise ValueError('Stan rolki zmienił się poza rozliczeniem. Najpierw wyjaśnij rozbieżność magazynową.')
             
             is_prepared = link.get('licznik_start') is None
             licznik_start = int(link.get('licznik_start') or 0)
             if custom_licznik_start is not None:
-                licznik_start = custom_licznik_start
+                if custom_licznik_start != licznik_start:
+                    raise ValueError('Nie można zmienić początku licznika przy zamykaniu rolki.')
                 
             pozostalo_szt = float(pozostalo_szt)
-            if not math.isfinite(pozostalo_szt) or not 0 <= pozostalo_szt <= stan_poczatkowy:
+            if not math.isfinite(pozostalo_szt) or not pozostalo_szt.is_integer() or not 0 <= pozostalo_szt <= stan_poczatkowy:
                 raise ValueError('Pozostała ilość musi być między 0 a ilością pobraną na rolkę.')
 
             if is_prepared and pozostalo_szt != stan_poczatkowy:
                 raise ValueError('Przygotowana rolka nie była używana: zwróć całą pobraną ilość.')
 
             # 2. Pobierz aktualny licznik MQTT (stop)
-            if custom_licznik_stop is not None:
+            if is_prepared:
+                licznik_start = licznik_stop = 0
+            elif custom_licznik_stop is not None:
+                if custom_licznik_stop < 0 or custom_licznik_stop > _get_mqtt_counter():
+                    raise ValueError('Stan licznika wymiany wykracza poza bieżący licznik.')
                 licznik_stop = custom_licznik_stop
             else:
                 licznik_stop = _get_mqtt_counter()
 
-            if is_prepared:
-                licznik_start = licznik_stop = 0
 
             # 3. Wylicz zużycie z licznika i straty
             zuzyte_licznik = 0
             if not is_prepared and licznik_stop >= 0 and licznik_start >= 0 and licznik_stop >= licznik_start:
                 zuzyte_licznik = licznik_stop - licznik_start
 
+            quantity_correction = 0
+            declared_amount = stan_poczatkowy
+            if reconcile_empty:
+                if is_prepared or pozostalo_szt != 0 or counter_error_reason:
+                    raise ValueError('Korekta ilości wymaga potwierdzenia pustej używanej rolki przy wymianie.')
+                if licznik_stop <= licznik_start:
+                    raise ValueError('Brak zużycia z licznika. Sprawdź punkt wymiany rolki.')
+                quantity_correction = zuzyte_licznik - declared_amount
+                stan_poczatkowy = float(zuzyte_licznik)
+                if quantity_correction:
+                    cursor.execute(
+                        "INSERT INTO magazyn_agro_ruch "
+                        "(surowiec_id,lokalizacja,typ_ruchu,ilosc,ilosc_po,status,autor_login,autor_data,plan_id,komentarz) "
+                        "VALUES (%s,'LP01','KOREKTA',%s,%s,'POTWIERDZONE',%s,NOW(),%s,%s)",
+                        (opakowanie_id, quantity_correction, stan_poczatkowy, user_login, plan_id,
+                         json.dumps({'event':'KOREKTA_ILOSCI_ROLKI','link_id':link_id,
+                             'declared_szt':declared_amount,'actual_szt':zuzyte_licznik,
+                             'difference_szt':quantity_correction,'counter_start':licznik_start,
+                             'counter_stop':licznik_stop,'reason':'Operator potwierdził pustą rolkę przy założeniu następnej'},ensure_ascii=False)))
+                    cursor.execute('UPDATE magazyn_opakowania SET stan_magazynowy=%s WHERE id=%s',
+                                   (stan_poczatkowy,opakowanie_id))
+
             # Fizyczne zużycie folii (ile faktycznie zniknęło z rolki)
             fizycznie_zuzyto = stan_poczatkowy - pozostalo_szt
+            if not is_prepared:
+                if licznik_stop < licznik_start:
+                    raise ValueError('Licznik cofnął się. Wyjaśnij reset licznika przed rozliczeniem rolki.')
+                if zuzyte_licznik > fizycznie_zuzyto and not counter_error_reason:
+                    raise ValueError(
+                        f'Rozbieżność: licznik wskazuje {zuzyte_licznik:.0f} worków, '
+                        f'a fizyczne zużycie rolki wynosi {fizycznie_zuzyto:.0f} szt. '
+                        'Zarejestruj spóźnioną wymianę z rzeczywistym licznikiem wymiany '
+                        'lub wyjaśnij ilość rolki/licznik. Nie można zamknąć rolki z tą rozbieżnością.'
+                    )
+                if counter_error_reason:
+                    reason = str(counter_error_reason).strip()
+                    if len(reason) < 10 or len(reason) > 500:
+                        raise ValueError('Uzasadnienie błędu licznika musi mieć od 10 do 500 znaków.')
+                    cursor.execute(
+                        "INSERT INTO magazyn_agro_ruch "
+                        "(surowiec_id,lokalizacja,typ_ruchu,ilosc,status,autor_login,autor_data,plan_id,komentarz) "
+                        "VALUES (%s,'LP01','KOREKTA',0,'POTWIERDZONE',%s,NOW(),%s,%s)",
+                        (opakowanie_id, user_login, plan_id,
+                         f'Potwierdzony błąd licznika; rolka link={link_id}; start={licznik_start}; '
+                         f'stop={licznik_stop}; licznik={zuzyte_licznik}; fizyczne zużycie={fizycznie_zuzyto}; '
+                         f'różnica={zuzyte_licznik-fizycznie_zuzyto}; powód: {reason}'),
+                    )
             
             # Straty = to co fizycznie zniknęło z rolki MINUS to co faktycznie maszyna wybiła na liczniku
             straty = max(fizycznie_zuzyto - zuzyte_licznik, 0)
@@ -238,6 +321,15 @@ class FolioService:
             # 4. Pobierz metadane zlecenia
             cursor.execute("SELECT data_planu, produkt FROM plan_produkcji_agro WHERE id = %s", (plan_id,))
             p_meta = cursor.fetchone() or {'data_planu': None, 'produkt': ''}
+
+            if quantity_correction:
+                cursor.execute(
+                    "INSERT INTO agro_workowanie_rozliczenie "
+                    "(plan_id,data_planu,produkt,opakowanie_id,opakowanie_nazwa,stan_przed,stan_po,"
+                    "zuzyte_worki,straty_worki,pozostalo_na_rolce,licznik_start,licznik_stop,typ_zdarzenia,link_id,autor_login) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,0,0,0,%s,%s,'KOREKTA_ILOSCI',%s,%s)",
+                    (plan_id,p_meta['data_planu'],p_meta['produkt'],opakowanie_id,opak_nazwa,
+                     quantity_correction,stan_poczatkowy,licznik_start,licznik_stop,link_id,user_login))
 
             # 5. Close active roll link
             cursor.execute(
@@ -375,135 +467,49 @@ class FolioService:
         aktywne rolki + aktualny licznik MQTT.
         """
         rolls = FolioService.get_active_rolls(plan_id)
-        current_counter = _get_mqtt_counter()
+        if rolls:
+            current_counter = rolls[0]['current_counter']
+        else:
+            try:
+                current_counter = _get_mqtt_counter()
+            except ValueError:
+                current_counter = None
         return {
             'current_counter': current_counter,
             'active_rolls': rolls,
         }
 
     @staticmethod
-    def undo_close_roll(rozliczenie_id: int, user_login: str) -> tuple[bool, str | None]:
+    def add_settlement_explanation(settlement_id, user, reason):
+        reason = str(reason or '').strip()
+        if not 10 <= len(reason) <= 1000:
+            return False, 'Wyjaśnienie musi mieć od 10 do 1000 znaków.'
         conn = get_db_connection()
         try:
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute("""
-                SELECT id, plan_id, opakowanie_id, stan_przed, straty_worki, link_id, pozostalo_na_rolce
-                FROM agro_workowanie_rozliczenie 
-                WHERE id = %s AND typ_zdarzenia = 'ZAMKNIECIE'
-            """, (rozliczenie_id,))
-            roz = cursor.fetchone()
-            if not roz:
-                return False, 'Nie znaleziono zamknięcia (lub wpis nie jest typu ZAMKNIĘCIE).'
-
-            plan_id = roz['plan_id']
-            opak_id = roz['opakowanie_id']
-            link_id = roz['link_id']
-            stan_przed = float(roz.get('stan_przed') or 0)
-            straty = float(roz['straty_worki'] or 0)
-
-            if FolioLedgerWriter.is_individual_roll(cursor, int(opak_id)):
-                return False, 'Ta rolka została rozliczona osobno. Pozostałość na LP01 podepnij ponownie do zlecenia; cofnięcie mogłoby zmienić rozliczenie kolejnej rolki.'
-
-            # Re-activate the roll link
-            if link_id:
-                cursor.execute(
-                    "UPDATE agro_plan_opakowania SET is_active = TRUE, stan_koncowy = NULL WHERE id = %s",
-                    (link_id,)
-                )
-
-            # Restore initial stock on LP01
-            cursor.execute(
-                "UPDATE magazyn_opakowania SET stan_magazynowy = %s, lokalizacja = 'LP01', updated_at = NOW() WHERE id = %s",
-                (stan_przed, opak_id)
+            cur = conn.cursor(dictionary=True)
+            cur.execute('SELECT id,plan_id,opakowanie_id FROM agro_workowanie_rozliczenie WHERE id=%s FOR UPDATE',(settlement_id,))
+            record = cur.fetchone()
+            if not record:
+                return False, 'Nie znaleziono rozliczenia do wyjaśnienia.'
+            cur.execute(
+                "INSERT INTO magazyn_agro_ruch "
+                "(surowiec_id,lokalizacja,typ_ruchu,ilosc,status,autor_login,autor_data,plan_id,komentarz) "
+                "VALUES (%s,'LP01','WYJASNIENIE_FOLII',0,'POTWIERDZONE',%s,NOW(),%s,%s)",
+                (record['opakowanie_id'],user,record['plan_id'],json.dumps({
+                    'settlement_id':int(record['id']),'reason':reason},ensure_ascii=False)),
             )
-
-            # Subtract from defective bags if needed
-            if straty > 0:
-                cursor.execute(
-                    "UPDATE plan_produkcji_agro SET uszkodzone_worki = GREATEST(COALESCE(uszkodzone_worki, 0) - %s, 0) WHERE id = %s",
-                    (int(straty), plan_id)
-                )
-
-            # Delete the closure movement log
-            table_ruch = get_table_name('magazyn_ruch', 'AGRO')
-            cursor.execute(f"""
-                DELETE FROM {table_ruch}
-                WHERE surowiec_id = %s AND typ_ruchu IN ('ODPIECIE_OD_ZLECENIA', 'ZWROT_Z_PRODUKCJI')
-                ORDER BY id DESC LIMIT 1
-            """, (opak_id,))
-
-            # Delete the history row
-            cursor.execute("DELETE FROM agro_workowanie_rozliczenie WHERE id = %s", (rozliczenie_id,))
-
             conn.commit()
-            return True, None
-        except Exception as e:
-            try: conn.rollback()
-            except: pass
-            return False, str(e)
+            return True, 'Dopisano wyjaśnienie. Oryginalne rozliczenie i ilości pozostają zachowane.'
+        except Exception as exc:
+            conn.rollback()
+            return False,str(exc)
         finally:
             conn.close()
 
     @staticmethod
+    def undo_close_roll(rozliczenie_id: int, user_login: str) -> tuple[bool, str | None]:
+        return False, 'Historia zamknięcia jest nieusuwalna. Dodaj wyjaśnienie do rozliczenia; pozostałość pobierz jako kolejną rolkę.'
+
+    @staticmethod
     def edit_active_roll(link_id: int, new_amount: float, user_login: str) -> tuple[bool, str | None]:
-        """Korekta ilości pobranej (wsadzenia) dla aktywnej rolki na maszynie."""
-        if new_amount <= 0:
-            return False, "Ilość musi być większa od zera."
-
-        conn = get_db_connection()
-        try:
-            cursor = conn.cursor(dictionary=True)
-            # Find the active roll link
-            cursor.execute("SELECT plan_id, opakowanie_id, stan_poczatkowy FROM agro_plan_opakowania WHERE id = %s AND is_active = TRUE", (link_id,))
-            link = cursor.fetchone()
-            if not link:
-                return False, "Nie znaleziono aktywnego podpięcia na maszynie."
-
-            opakowanie_id = link['opakowanie_id']
-            if FolioLedgerWriter.is_individual_roll(cursor, int(opakowanie_id)):
-                return False, 'Pobranie jest przypisane do osobnej rolki. Przygotowaną rolkę zwolnij i pobierz ponownie z prawidłową ilością.'
-            old_amount = float(link['stan_poczatkowy'] or 0)
-            diff = new_amount - old_amount
-
-            if diff == 0:
-                return True, None
-
-            # Check warehouse if diff > 0
-            if diff > 0:
-                cursor.execute("SELECT stan_magazynowy FROM magazyn_opakowania WHERE id = %s", (opakowanie_id,))
-                magazyn = cursor.fetchone()
-                if not magazyn or float(magazyn['stan_magazynowy'] or 0) < diff:
-                    return False, f"Brak wystarczającej ilości w magazynie do pobrania dodatkowych {diff} szt."
-
-            # Update link
-            cursor.execute("UPDATE agro_plan_opakowania SET stan_poczatkowy = %s WHERE id = %s", (new_amount, link_id))
-
-            # Update history row 'WSADZENIE'
-            cursor.execute("""
-                UPDATE agro_workowanie_rozliczenie 
-                SET stan_przed = %s 
-                WHERE link_id = %s AND typ_zdarzenia = 'WSADZENIE'
-            """, (new_amount, link_id))
-
-            # Update warehouse
-            cursor.execute("""
-                UPDATE magazyn_opakowania 
-                SET stan_magazynowy = stan_magazynowy - %s, updated_at = NOW() 
-                WHERE id = %s
-            """, (diff, opakowanie_id))
-
-            # Add movement
-            table_ruch = get_table_name('magazyn_ruch', 'AGRO')
-            cursor.execute(f"""
-                INSERT INTO {table_ruch} (surowiec_id, typ_ruchu, ilosc, status, autor_login, autor_data, komentarz)
-                VALUES (%s, 'KOREKTA', %s, 'POTWIERDZONE', %s, NOW(), %s)
-            """, (opakowanie_id, diff, user_login, f"Korekta wsadu rolki z {old_amount} na {new_amount} (różnica: {diff} szt.)"))
-
-            conn.commit()
-            return True, None
-        except Exception as e:
-            try: conn.rollback()
-            except: pass
-            return False, str(e)
-        finally:
-            conn.close()
+        return False, 'Nie można nadpisywać ilości historycznego pobrania. Rozlicz rolkę i zapisz wyjaśnienie; stan fizyczny uzgodnij korektą magazynową.'

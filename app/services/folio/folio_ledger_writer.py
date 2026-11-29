@@ -12,18 +12,24 @@ class FolioLedgerWriter:
     """Persist consistent AGRO movement and pallet history records for film rolls."""
 
     @staticmethod
-    def has_request_key(cursor, request_key: str) -> bool:
-        """Check idempotency key across movement tables."""
+    def find_request(cursor, request_key: str) -> dict | None:
+        """Read the original request so a reused key cannot acknowledge another withdrawal."""
         pattern = f'%{request_key}%'
         for table_name in ('magazyn_ruch', 'magazyn_agro_ruch'):
             cursor.execute(
-                f"SELECT id FROM {table_name} "
+                f"SELECT surowiec_id,komentarz FROM {table_name} "
                 "WHERE typ_ruchu = 'POBRANIE_NA_MASZYNE' AND komentarz LIKE %s LIMIT 1",
                 (pattern,),
             )
-            if cursor.fetchone():
-                return True
-        return False
+            row=cursor.fetchone()
+            if row:
+                try:
+                    metadata=json.loads(row.get('komentarz') or '{}')
+                    if isinstance(metadata,dict) and metadata.get('request_key') == request_key:
+                        return {**row,'metadata':metadata}
+                except (TypeError,ValueError):
+                    continue
+        return None
 
     @staticmethod
     def is_individual_roll(cursor, opakowanie_id: int) -> bool:
@@ -81,11 +87,13 @@ class FolioLedgerWriter:
         roll = event.roll
         meta_json = json.dumps(
             {
-                'source_id': src.source_id,
-                'source_sscc': src.source_sscc,
+                'source_id': event.origin_source_id if event.origin_source_id is not None else src.source_id,
+                'source_sscc': event.origin_source_sscc if event.origin_source_sscc is not None else src.source_sscc,
+                'source_location': src.source_location,
                 'plan_id': event.plan_id,
                 'link_id': event.link_id,
                 'request_key': event.request_key,
+                'request_signature': event.request_signature,
             },
             ensure_ascii=False,
         )
@@ -172,7 +180,7 @@ class FolioLedgerWriter:
                 src.source_id,
                 src.source_sscc,
                 src.source_location,
-                'ZUŻYTE' if src.qty_after <= 0 else src.source_location,
+                src.source_location,
                 split_comment,
                 event.user_login,
                 now_dt,

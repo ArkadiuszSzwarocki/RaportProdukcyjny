@@ -110,6 +110,10 @@ var allWarehouseItems = [
             linia: {{ (item.linia or '')|tojson }},
             productName: {{ item.get('productName')|tojson }}, 
             packaging_type: {{ (item.get('packaging_type') or 'Worek (25kg)')|tojson }},
+            subrolls_count: {{ item.get('subrolls_count', 0)|int }},
+            subrolls_total_szt: {{ item.get('subrolls_total_szt', 0)|int }},
+            weight_kg: {{ item.get('weight_kg')|tojson }},
+            raw_packaging_type: {{ item.get('raw_packaging_type', '')|tojson }},
             amount: {{ item.amount|default(0)|float }}, 
             type: {{ item.type|tojson }},
             location: {{ (item.location or '')|tojson }},
@@ -178,20 +182,20 @@ function setViewMode(mode) {
 
 <script src="{{ url_for('static', filename='js/qrcode.min.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/state.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/modals.js') }}?v={{ warehouse_ui_version }}"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/modals.js') }}?v={{ warehouse_ui_version }}&film_weights=20261128"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/operations_delete.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/common/split_label_printer.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/operations_move.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/operations_history.js') }}?v={{ warehouse_ui_version }}&history_ui=4"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/operations_block.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/filters.js') }}?v={{ warehouse_ui_version }}"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/filters.js') }}?v={{ warehouse_ui_version }}&type_filter=20261128_subroll_icon"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/sorting.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/reports.js') }}?v={{ warehouse_ui_version }}"></script>
 <script src="{{ url_for('static', filename='js/warehouse_v2/returns.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/rendering_templates.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/rendering_logic.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/init.js') }}?v={{ warehouse_ui_version }}"></script>
-<script src="{{ url_for('static', filename='js/warehouse_v2/live_updates.js') }}?v={{ warehouse_ui_version }}"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/rendering_templates.js') }}?v={{ warehouse_ui_version }}&type_filter=20261128_subroll_icon"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/rendering_logic.js') }}?v={{ warehouse_ui_version }}&type_filter=20261128_subroll_icon"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/init.js') }}?v={{ warehouse_ui_version }}&type_filter=20261128_subroll_icon"></script>
+<script src="{{ url_for('static', filename='js/warehouse_v2/live_updates.js') }}?v={{ warehouse_ui_version }}&subroll_notice=20261128"></script>
 
 <script>
 // ---- DELEGOWANY EVENT LISTENER DLA MODALU PALETY ----

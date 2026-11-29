@@ -26,14 +26,21 @@
                 {% for row in history %}
                 <tr>
                     <td>
-                        <span class="badge-zdarzenie badge-{{ row.typ_zdarzenia or 'ROZLICZENIE' }}">
-                            {{ row.typ_zdarzenia or 'ROZLICZENIE' }}
+                        <span class="badge-zdarzenie badge-{{ 'Korekta ilości (nie strata)' if row.typ_zdarzenia == 'KOREKTA_ILOSCI' else (row.typ_zdarzenia or 'ROZLICZENIE') }}">
+                            {{ 'Korekta ilości (nie strata)' if row.typ_zdarzenia == 'KOREKTA_ILOSCI' else (row.typ_zdarzenia or 'ROZLICZENIE') }}
                         </span>
                     </td>
                     <td>{{ row.opakowanie_nazwa }}</td>
                     <td>{{ row.licznik_start }}</td>
-                    <td>{{ row.licznik_stop }}</td>
-                    <td>{{ row.stan_przed|int }}</td>
+                    {% set boundary = namespace(stop=row.display_counter_stop if row.display_counter_stop is defined else row.licznik_stop, closed=row.stop_from_closure|default(false)) %}
+                    {% if row.typ_zdarzenia == 'WSADZENIE' %}
+                      {% set boundary.stop = none %}
+                      {% for event in history if row.link_id is defined and row.link_id is not none and event.link_id == row.link_id and event.typ_zdarzenia == 'ZAMKNIECIE' %}
+                        {% set boundary.stop = event.licznik_stop %}{% set boundary.closed = true %}
+                      {% endfor %}
+                    {% endif %}
+                    <td title="{{ 'STOP z rozliczenia zamknięcia tej rolki' if boundary.closed else ('STOP nie został jeszcze zapisany — rolka nie jest zamknięta' if row.typ_zdarzenia == 'WSADZENIE' else 'Licznik STOP zdarzenia') }}">{{ boundary.stop if boundary.stop is not none else '—' }}</td>
+                    <td>{% if row.typ_zdarzenia == 'KOREKTA_ILOSCI' and row.stan_przed > 0 %}+{% endif %}{{ row.stan_przed|int }}</td>
                     <td>{{ row.zuzyte_worki|int }}</td>
                     <td>{{ row.pozostalo_na_rolce|int }}</td>
                     <td class="{% if (row.straty_worki or 0) > 0 %}losses-cell{% endif %}">
@@ -48,14 +55,19 @@
                     </td>
                     <td>{{ row.autor_login or '—' }}</td>
                     <td>
-                        {% if row.typ_zdarzenia == 'ZAMKNIECIE' and not row.individual_roll %}
-                        <form action="{{ url_for('production.agro_folio_undo_close_roll') }}" method="POST" style="display:inline;" onsubmit="return confirm('Cofnąć zamknięcie rolki? Zostanie ona przywrócona na maszynę jako aktywna.');">
+                        {% for note in row.explanations|default([]) %}
+                        <p style="min-width:220px;white-space:normal;"><strong>{{ note.author }}</strong> · {{ note.created_at }}<br>{{ note.reason }}</p>
+                        {% endfor %}
+                        {% if session.get('rola', '')|lower in ['lider', 'admin', 'zarzad', 'masteradmin'] %}
+                        <details><summary>Dopisz wyjaśnienie / korektę opisu</summary>
+                          <form action="{{ url_for('production.agro_folio_explanation') }}" method="post">
                             <input type="hidden" name="rozliczenie_id" value="{{ row.id }}">
-                            <input type="hidden" name="data_planu" value="{{ data_planu }}">
-                            <button type="submit" class="btn-xs" style="background: none; border: none; color: #dc2626; cursor: pointer;" title="Cofnij zamknięcie">
-                                <span class="material-icons" style="font-size: 18px;">undo</span>
-                            </button>
-                        </form>
+                            <input type="hidden" name="plan_id" value="{{ active_plan.id }}">
+                            <label>Powód / ustalenia <textarea name="reason" minlength="10" maxlength="1000" required></textarea></label>
+                            <p>Oryginalny wpis pozostanie zachowany. Ten zapis nie zmienia stanów magazynowych.</p>
+                            <button type="submit" class="btn-action">Zapisz wyjaśnienie</button>
+                          </form>
+                        </details>
                         {% endif %}
                     </td>
                 </tr>
@@ -69,4 +81,4 @@
     </div>
     {% endif %}
 
-    
+

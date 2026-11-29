@@ -1,5 +1,6 @@
 from flask import g, has_request_context
 from datetime import datetime
+import math
 from app.db import get_db_connection, get_table_name
 from app.services.warehouse_v2.pallet_status_service import PalletStatusService
 
@@ -19,6 +20,10 @@ class PalletModificationService:
             else:
                 return False, "Nie można zmienić nazwy wyrobu gotowego."
 
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                cursor.execute(f'SELECT id FROM {table} WHERE id=%s FOR UPDATE',(pallet_id,))
+                require_no_history(cursor,pallet_id)
             cursor.execute(f"UPDATE {table} SET nazwa = %s WHERE id = %s", (new_name, pallet_id))
             conn.commit()
             return True, "Nazwa zaktualizowana."
@@ -29,6 +34,8 @@ class PalletModificationService:
     def update_weight(pallet_id, pallet_type, new_weight, worker_login, linia='PSD', sscc=None):
         """Update pallet weight or amount. If 0 or less, pallet is archived."""
         new_weight = float(new_weight)
+        if not math.isfinite(new_weight) or new_weight<0:
+            return False,'Podaj nieujemną, skończoną ilość.'
         if new_weight <= 0:
             return PalletStatusService.archive_pallet(pallet_id, pallet_type, worker_login, linia)
             
@@ -50,8 +57,19 @@ class PalletModificationService:
                 col = 'waga_netto'
 
             target_sscc = str(sscc).strip() if sscc else None
-            cursor.execute(f"SELECT {col}, nr_palety FROM {table} WHERE id = %s OR nr_palety = %s", (pallet_id, target_sscc or str(pallet_id)))
-            row = cursor.fetchone()
+            if 'opakow' in p_type_norm:
+                from app.services.folio.stock_guards import require_unassigned,require_nested_balance
+                cursor.execute(f"SELECT id,{col},nr_palety FROM {table} WHERE id=%s OR nr_palety=%s FOR UPDATE",(pallet_id,target_sscc or str(pallet_id)))
+                matches=cursor.fetchall() or []
+                if len(matches)!=1:
+                    return False,'Nie znaleziono jednoznacznej pozycji opakowania.'
+                pallet_id=matches[0][0]
+                row=(matches[0][1],matches[0][2])
+                require_unassigned(cursor,pallet_id)
+                require_nested_balance(cursor,pallet_id,new_weight)
+            else:
+                cursor.execute(f"SELECT {col}, nr_palety FROM {table} WHERE id = %s OR nr_palety = %s", (pallet_id, target_sscc or str(pallet_id)))
+                row = cursor.fetchone()
 
             if not row and has_request_context() and getattr(g, 'warehouse_resource', None):
                 # A verified HTTP resource must never fall back to another warehouse.
@@ -87,7 +105,10 @@ class PalletModificationService:
             old_weight = float(row[0]) if row[0] is not None else 0.0
             nr_p = row[1] if len(row) > 1 else target_sscc
 
-            cursor.execute(f"UPDATE {table} SET {col} = %s WHERE id = %s OR nr_palety = %s", (new_weight, pallet_id, target_sscc or str(pallet_id)))
+            if 'opakow' in p_type_norm:
+                cursor.execute(f"UPDATE {table} SET {col}=%s WHERE id=%s",(new_weight,pallet_id))
+            else:
+                cursor.execute(f"UPDATE {table} SET {col} = %s WHERE id = %s OR nr_palety = %s", (new_weight, pallet_id, target_sscc or str(pallet_id)))
             
             # Zapisz ruch do historii
             try:
@@ -96,6 +117,8 @@ class PalletModificationService:
                     VALUES (%s, %s, %s, %s, 'KOREKTA_WAGI', %s, %s)
                 """, (pallet_id, nr_p, linia, pallet_type.lower(), f"Ręczna zmiana wagi: {old_weight} -> {new_weight}", worker_login))
             except Exception as e:
+                if 'opakow' in p_type_norm:
+                    raise
                 print(f"Błąd zapisu ruchu:", e)
 
             conn.commit()

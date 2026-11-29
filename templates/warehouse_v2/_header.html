@@ -245,6 +245,13 @@
         <span class="material-icons" id="clearSearchBtn" onclick="document.getElementById('searchInput').value=''; document.getElementById('searchInput').dispatchEvent(new Event('input')); this.style.display='none';" style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 20px; cursor: pointer; display: none;">close</span>
     </div>
     
+    <div class="warehouse-type-filter">
+        <label for="warehouseTypeFilter">Opakowanie</label>
+        <select id="warehouseTypeFilter" aria-label="Filtruj magazyn po opakowaniu" onchange="filterTable()">
+            <option value="">Wszystkie opakowania</option>
+        </select>
+    </div>
+
     <!-- WYSZUKIWARKA LOKALIZACJI (Multiselect) -->
     <div style="position: relative; flex: 1; min-width: 200px;" id="locationDropdownContainer">
         <button id="locationDropdownBtn" onclick="toggleLocationDropdown()" style="width: 100%; height: 44px; padding: 0 14px; border: 1px solid #dbe3ea; border-radius: 12px; font-size: 14px; background: white; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; color: #64748b; box-sizing: border-box;">
@@ -311,3 +318,12 @@
         }
     </script>
 </div>
+
+<style>
+.warehouse-filter-row { flex-wrap: wrap !important; }
+.warehouse-type-filter { flex: 0 1 190px; min-width: 150px; position: relative; }
+.warehouse-type-filter label { position: absolute; top: -9px; left: 12px; padding: 0 4px; background: #fff; color: #64748b; font-size: 11px; }
+.warehouse-type-filter select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid #dbe3ea; border-radius: 12px; background: #fff; color: #334155; font: inherit; font-size: 14px; box-sizing: border-box; }
+@media(max-width:992px) { .warehouse-type-filter { order: 5; flex: 1 1 160px; } }
+@media(max-width:480px) { .warehouse-type-filter { flex-basis: 100%; } }
+</style>

@@ -1331,6 +1331,8 @@ input.field-data_produkcji, input.field-data_przydatnosci {
                            style="${inputStyle}" required>
                 </td>
                 <td style="padding: 10px 10px; border: none; vertical-align: middle;">
+                    <button type="button" onclick="convertReceptionFilmKg(${index})" style="margin-bottom:6px;padding:6px 8px;background:#eff6ff;border:1px solid #93c5fd;border-radius:6px;color:#1d4ed8;font-size:12px;white-space:normal;">Folia: przelicz kg → szt.</button>
+                    ${item.filmWeightKg != null ? `<small style="display:block;color:#1d4ed8;">${Number(item.filmWeightKg)} kg → ${Number(item.quantity)} szt.</small>` : ''}
                     <input type="number" class="field-quantity" value="${item.quantity || item.netWeight || item.unitsPerPallet || ''}" 
                            oninput="updateItem(${index}, 'quantity', this.value)" onchange="updateItem(${index}, 'quantity', this.value)" placeholder="0"
                            style="${inputStyle} text-align: right;" required min="0.001" step="0.001">
@@ -1426,6 +1428,7 @@ input.field-data_produkcji, input.field-data_przydatnosci {
         if (!items[index]) return;
         items[index][key] = value;
         const it = items[index];
+        if (['quantity','unit','productName'].includes(key)) { delete it.filmWeightKg; delete it.filmBagWeightKg; }
         if (key === 'packageForm') {
             if (value === 'tasma' || value === 'packaging') {
                 it.unit = 'szt';
@@ -1879,4 +1882,5 @@ input.field-data_produkcji, input.field-data_przydatnosci {
         await executeWorkflowAction(action, body);
     }
 </script>
+<script src="{{ url_for('static', filename='js/magazyn_dostawy/film_reception_conversion.js', v='20261128_2') }}"></script>
 {% endblock %}

@@ -81,7 +81,8 @@ class ExternalDeliveryProcessor:
                 raise ValueError('Ilość surowca lub dodatku podaj w kg.')
 
             if is_packaging:
-                qty = float(item.get('quantity') or item.get('unitsPerPallet') or 0)
+                from app.services.film_quantity import delivery_pieces
+                qty = delivery_pieces(cursor, item, product_name)
                 pallet_type = 'opakowanie'
                 target_table = table_opk
                 if pkg_val in ('tasma', 'taśma') or 'taśm' in product_name.lower() or 'tasm' in product_name.lower():
@@ -98,6 +99,9 @@ class ExternalDeliveryProcessor:
             if not math.isfinite(qty) or qty <= 0:
                 raise ValueError('Ilość dostawy musi być dodatnia i skończona.')
 
+            if is_packaging:
+                item['packageForm'] = 'packaging'
+                item['unit'] = 'szt'
             item['type'] = pallet_type
             item['scannedType'] = pallet_type
             item['sourceTable'] = target_table

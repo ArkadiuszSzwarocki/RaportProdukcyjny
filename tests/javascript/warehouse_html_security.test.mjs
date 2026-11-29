@@ -57,7 +57,7 @@ test('scanner station and history escape stored product and movement text', () =
         hidePallet() {},
         document: {
             getElementById: id => id === 'stationItemsList' ? {appendChild: row => rows.push(row)} : null,
-            createElement: () => ({style: {}}),
+            createElement: () => ({style: {},children: [],setAttribute() {},addEventListener() {},appendChild(child) {this.children.push(child);}}),
         },
     });
     for (const file of ['scanner_ui.js', 'scanner_history.js']) {
@@ -80,11 +80,11 @@ test('scanner notifications display server messages as text', () => {
     const notifications = [];
     const context = vm.createContext({window: {}, setTimeout() {},
         document: {getElementById: () => ({appendChild: element => notifications.push(element)}),
-                   createElement: () => ({style: {}})},
+                   createElement: () => ({style: {},children: [],setAttribute() {},addEventListener() {},appendChild(child) {this.children.push(child);}})},
     });
     vm.runInContext(readFileSync(new URL('../../static/js/scanner/modules/scanner_audio_toast.js', import.meta.url), 'utf8'), context);
     const attack = '<img src=x onerror="alert(1)">';
     context.showToast(attack, 'danger');
-    assert.equal(notifications[0].textContent, attack);
+    assert.equal(notifications[0].children[0].textContent, attack);
     assert.equal(notifications[0].innerHTML, undefined);
 });

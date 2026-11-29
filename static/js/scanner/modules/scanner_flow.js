@@ -336,6 +336,13 @@ async function doMoveFromMainInput(loc) {
     return;
   }
 
+  if (String(LINIA).toUpperCase() === 'AGRO' && ['LP01', 'MASZYNA'].includes(loc) &&
+      currentPallet && currentPallet.scanned_roll_code &&
+      ['LP01', 'MASZYNA'].includes(String(currentPallet.lokalizacja || '').toUpperCase())) {
+    await swapScannedPreparedRoll(loc);
+    return;
+  }
+
   const isProduction = (loc.startsWith('BB') || loc.startsWith('MZ') || loc.startsWith('WZ') || loc.startsWith('LINIA') || loc.startsWith('Z') || loc.startsWith('KO') || (/^K\d+/i.test(loc)) || loc.startsWith('PSD') || loc.startsWith('MIX')) && !loc.startsWith('BF_') && !loc.startsWith('BF');
   
   if (isProduction) {

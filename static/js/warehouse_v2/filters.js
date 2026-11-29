@@ -353,3 +353,36 @@ function updateBlockedBadgeCount() {
     populateBlockedFilter();
     updateDepositBadgeCount();
 }
+
+// Match the packaging badge displayed on warehouse cards and rows.
+function warehousePackagingLabel(item) {
+    const label = String(item.packaging_type || 'Worek (25kg)').trim();
+    const value = label.toUpperCase();
+    const raw = String(item.raw_packaging_type || item.typ_opakowania || '').toUpperCase();
+    if (/TAŚM|TASM/.test(value + ' ' + raw)) return 'Taśma';
+    if (/BIG|BB|1000/.test(value)) return 'Big Bag (1000kg)';
+    if (value.includes('50KG')) return 'Worek (50kg)';
+    if (/KARTON|OPAKOWANIE/.test(value)) return 'Karton / Opak.';
+    if (/ROLKA|FOLIA/.test(value)) return 'Rolka / Folia';
+    return label;
+}
+function warehouseTypeKey(value) {
+    return String(value || '').normalize('NFC').trim().toLocaleLowerCase('pl');
+}
+function matchesWarehouseType(item, selected) {
+    return !selected || warehouseTypeKey(warehousePackagingLabel(item)) === selected;
+}
+function populateWarehouseTypeFilter() {
+    const select = document.getElementById('warehouseTypeFilter');
+    if (!select) return;
+    const saved = select.value || localStorage.getItem('warehouse_packaging_filter') || '';
+    const names = new Map();
+    allWarehouseItems.forEach(item => {
+        const label = warehousePackagingLabel(item);
+        if (label) names.set(warehouseTypeKey(label), label);
+    });
+    select.replaceChildren(new Option('Wszystkie opakowania', ''));
+    Array.from(names).sort((a,b) => a[1].localeCompare(b[1], 'pl')).forEach(([key,label]) => select.add(new Option(label,key)));
+    select.value = names.has(saved) ? saved : '';
+    select.dataset.ready = '1';
+}

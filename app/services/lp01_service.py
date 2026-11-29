@@ -6,7 +6,7 @@ import math
 
 class Lp01Service:
     @staticmethod
-    def _categorize_item(nazwa, typ_opakowania=''):
+    def _categorize_item(nazwa, typ_opakowania='', is_film=False):
         n = str(nazwa or '').lower()
         t = str(typ_opakowania or '').lower()
         if 'etykiet' in n:
@@ -15,7 +15,7 @@ class Lp01Service:
             return 'Kalka', 'badge-info', 'print'
         if 'włóknina' in n or 'wloknina' in n or 'sms' in n:
             return 'Włóknina SMS', 'badge-success', 'layers'
-        if 'folia' in n or 'kaptur' in n or 'stretch' in n or 'rolka' in t:
+        if is_film or 'folia' in n or 'kaptur' in n or 'stretch' in n or 'rolka' in t:
             return 'Folia', 'badge-primary', 'album'
         return 'Inny materiał', 'badge-secondary', 'inventory_2'
 
@@ -33,7 +33,9 @@ class Lp01Service:
             # Pobierz aktywne pozycje z magazyn_opakowania na LP01 (oraz Maszyna)
             cursor.execute(f"""
                 SELECT id, nr_palety, nazwa, stan_magazynowy, lokalizacja, nr_partii, 
-                       typ_opakowania, created_at, updated_at, linia, is_blocked
+                       typ_opakowania, created_at, updated_at, linia, is_blocked,
+                       (SELECT ap.plan_id FROM agro_plan_opakowania ap WHERE ap.opakowanie_id={table_opk}.id AND ap.is_active=TRUE LIMIT 1) AS assigned_plan_id,
+                       (EXISTS(SELECT 1 FROM agro_plan_opakowania ap WHERE ap.opakowanie_id={table_opk}.id) OR EXISTS(SELECT 1 FROM magazyn_opakowania_rolki mor WHERE mor.lp01_opakowanie_id={table_opk}.id)) AS is_film
                 FROM {table_opk}
                 WHERE UPPER(lokalizacja) IN ('LP01', 'MASZYNA')
                   AND stan_magazynowy > 0
@@ -97,10 +99,17 @@ class Lp01Service:
                     else:
                         dostarczono_at = row.get('updated_at') or row.get('created_at')
 
-                kategoria, badge_cls, icon_name = Lp01Service._categorize_item(row.get('nazwa'), row.get('typ_opakowania'))
+                kategoria, badge_cls, icon_name = Lp01Service._categorize_item(row.get('nazwa'), row.get('typ_opakowania'), bool(row.get('is_film')))
+                origin = {}
+                if row in opk_items:
+                    from app.services.folio.roll_origin import find_roll_origin
+                    origin = find_roll_origin(cursor, p_id)
 
                 all_items.append({
                     'id': p_id,
+                    'assigned_plan_id': row.get('assigned_plan_id'),
+                    'mother_sscc': origin.get('source_sscc') or '',
+                    'unit': 'kg' if row in sur_items else 'szt.',
                     'nr_palety': sscc,
                     'nazwa': row.get('nazwa') or 'Brak nazwy',
                     'stan_magazynowy': float(row.get('stan_magazynowy') or 0),
@@ -181,6 +190,9 @@ class Lp01Service:
 
             if str(item.get('lokalizacja') or '').strip().upper() not in {'LP01', 'MASZYNA'}:
                 return False, 'Materiał nie znajduje się na LP01.'
+            if item_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_unassigned
+                require_unassigned(cursor,item_id)
             from app.services.magazyn_dostawy.commands.pallet_lock_manager import PalletLockManager
             if item.get('is_blocked') or PalletLockManager.has_quality_or_manual_block(cursor, item.get('nr_palety')):
                 return False, 'Materiał ma blokadę LAB lub ręczną.'
@@ -191,6 +203,8 @@ class Lp01Service:
             qty_to_archive = float(consumed_qty) if consumed_qty is not None else curr_qty
             if not math.isfinite(qty_to_archive) or qty_to_archive <= 0 or qty_to_archive > curr_qty:
                 return False, f"Nieprawidłowa ilość do archiwizacji (dostępne na LP01: {curr_qty})."
+            if item_type == 'Opakowanie' and not qty_to_archive.is_integer():
+                return False,'Zużycie opakowania musi być całkowitą liczbą sztuk.'
 
             now = datetime.now()
             mat_name = item.get('nazwa') or item.get('produkt') or 'Materiał'
@@ -368,7 +382,10 @@ class Lp01Service:
                 ORDER BY nazwa ASC, lokalizacja ASC
             """)
             items = cursor.fetchall() or []
+            from app.services.scanner.packaging_subroll_queries import PackagingSubrollQueries
             for it in items:
+                it.update(PackagingSubrollQueries.get_subrolls_summary_with_cursor(
+                    cursor, int(it['id']), float(it['stan_magazynowy'] or 0)))
                 kat, b_cls, icn = Lp01Service._categorize_item(it['nazwa'], it.get('typ_opakowania'))
                 it['kategoria'] = kat
                 it['badge_class'] = b_cls

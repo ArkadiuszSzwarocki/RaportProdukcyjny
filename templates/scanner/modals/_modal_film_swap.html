@@ -1,0 +1,32 @@
+<div id="filmSwapOverlay" class="film-swap-overlay" hidden>
+  <section class="film-swap-dialog" role="dialog" aria-modal="true" aria-labelledby="filmSwapTitle">
+    <header><h2 id="filmSwapTitle">Wymiana rolki na LP01</h2><button type="button" id="filmSwapClose" aria-label="Zamknij">×</button></header>
+    <div class="film-swap-body">
+      <p id="filmSwapOrder"></p>
+      <p>Chcesz zamknąć pustą poprzednią rolkę i rozpocząć pracę na zeskanowanej rolce. Sprawdź dane i potwierdź każdy punkt.</p>
+      <div id="filmSwapSummary" class="film-swap-summary"></div>
+      <label><input type="checkbox" id="filmSwapDeclared"><span id="filmSwapDeclaredText"></span></label>
+      <label><input type="checkbox" id="filmSwapDifference"><span id="filmSwapDifferenceText"></span></label>
+      <label><input type="checkbox" id="filmSwapEmpty"><span>Potwierdzam, że poprzednia rolka skończyła się i pozostało na niej <strong>0 szt.</strong></span></label>
+      <label><input type="checkbox" id="filmSwapInstalled"><span>Potwierdzam, że zeskanowana nowa rolka jest już <strong>fizycznie założona na LP01</strong> i teraz zgłaszam wymianę.</span></label>
+      <p class="film-swap-note">Jeśli na starej rolce została folia albo wymiana nastąpiła wcześniej, anuluj i otwórz rozliczenie folii. Ten formularz dotyczy pustej rolki i wymiany w tej chwili.</p>
+      <p id="filmSwapStatus" role="status"></p>
+    </div>
+    <footer><button type="button" id="filmSwapCancel">Anuluj</button><button type="button" id="filmSwapConfirm" disabled>Rozlicz starą i uruchom nową rolkę</button></footer>
+  </section>
+</div>
+<style>
+.film-swap-overlay[hidden] {display:none!important}
+.film-swap-overlay {position:fixed;inset:0;z-index:30000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+.film-swap-dialog {background:#fff;color:#172b4d;width:min(620px,100%);max-height:calc(100dvh - 32px);border-radius:16px;box-shadow:0 24px 70px #0005;display:flex;flex-direction:column;overflow:hidden}
+.film-swap-dialog header,.film-swap-dialog footer {display:flex;gap:12px;padding:16px 20px;align-items:center;border-bottom:1px solid #e2e8f0;flex-shrink:0}
+.film-swap-dialog h2 {margin:0;font-size:20px;flex:1}.film-swap-dialog header button {border:0;background:transparent;color:#64748b;font-size:24px;cursor:pointer}
+.film-swap-body {padding:12px 20px;overflow-y:auto}.film-swap-body p {line-height:1.5}
+.film-swap-summary {background:#eff6ff;border:1px solid #bfdbfe;padding:14px;border-radius:10px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;font-weight:600}
+.film-swap-body label {display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid #dbe3ed;border-radius:9px;margin-top:10px;cursor:pointer;line-height:1.5}
+.film-swap-body input[type=checkbox] {width:22px!important;height:22px;min-width:22px;margin:2px 0;accent-color:#2563eb}
+.film-swap-note {font-size:13px;color:#64748b}.film-swap-dialog footer {border-top:1px solid #e2e8f0;border-bottom:0;justify-content:flex-end}
+.film-swap-dialog footer button {padding:12px 16px;border-radius:8px;border:1px solid #cbd5e1;font-weight:700;cursor:pointer}
+#filmSwapConfirm {background:#2563eb;color:white;border-color:#2563eb}#filmSwapConfirm:disabled {opacity:.45;cursor:not-allowed}
+@media(max-width:520px){.film-swap-overlay{padding:8px}.film-swap-dialog{max-height:calc(100dvh - 16px)}.film-swap-dialog footer{flex-direction:column-reverse;align-items:stretch}.film-swap-body{padding:8px 14px}.film-swap-dialog h2{font-size:18px}}
+</style>

@@ -492,6 +492,7 @@
                         <div class="weight-block">
                             <span class="weight-lbl">Waga / Ilość:</span>
                             <span class="weight-val">{{ '%.2f'|format(qty) }} {{ 'szt' if typ_label == 'OPAKOWANIE' else 'kg' }}</span>
+                            {% if weight_kg is defined and weight_kg is not none %}<span style="font-size:0.55em;margin-left:12px;white-space:nowrap;">{{ ('%.3f'|format(weight_kg)).rstrip('0').rstrip('.') }} kg</span>{% endif %}
                         </div>
 
                         <div class="qr-details-block" title="Pełne dane palety">

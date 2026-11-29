@@ -312,8 +312,8 @@ def index():
 @login_required
 def machine_telemetry():
     from app.services.mqtt_service import get_latest_data
-    return jsonify({
-        'success': True,
-        'data': get_latest_data()
-    })
+    data = get_latest_data()
+    from app.services.test_pallet_telemetry import attach_test_pallet_counts
+    attach_test_pallet_counts(data)
+    return jsonify({'success': True, 'data': data})
 

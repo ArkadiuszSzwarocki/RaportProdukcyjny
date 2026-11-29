@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 import random
 import time
 
@@ -45,7 +46,7 @@ class PackagingSubrollCommands:
 
         if remaining <= 0:
             cur.execute(
-                "UPDATE magazyn_opakowania SET stan_magazynowy=0, lokalizacja='ZUŻYTE', "
+                "UPDATE magazyn_opakowania SET stan_magazynowy=0, "
                 "updated_at=NOW() WHERE id=%s",
                 (parent_id,),
             )
@@ -105,7 +106,7 @@ class PackagingSubrollCommands:
                 parent_id,
                 parent_sscc,
                 parent_loc,
-                'ZUŻYTE' if remaining <= 0 else parent_loc,
+                parent_loc,
                 comment,
                 user_login,
                 now_dt,
@@ -132,7 +133,7 @@ class PackagingSubrollCommands:
         subroll_id: int,
     ) -> tuple[dict | None, dict | None, str | None]:
         """Lock and validate sub-roll and its master pallet prior to LP01 dispatch."""
-        sub = PackagingSubrollRepository.find_by_id(cur, subroll_id, for_update=True)
+        sub = PackagingSubrollRepository.find_by_id(cur, subroll_id)
         if not sub or str(sub.get('status') or '').upper() != 'NA_PALECIE':
             return None, None, 'Wybrana podrolka nie znajduje się już na palecie.'
 
@@ -142,32 +143,16 @@ class PackagingSubrollCommands:
         if not parent or parent.get('is_blocked'):
             return None, None, 'Paleta główna jest niedostępna lub zablokowana.'
 
+        # Always lock the master before its nested rolls, like split/assignment.
+        sub = PackagingSubrollRepository.find_by_id(cur, subroll_id, for_update=True)
+        if not sub or sub.get('status') != 'NA_PALECIE' or int(sub['parent_opakowanie_id']) != parent_id:
+            return None, None, 'Wybrana podrolka nie znajduje się już na palecie.'
+        from app.services.magazyn_dostawy.commands.pallet_lock_manager import PalletLockManager
+        if PalletLockManager.has_protected_block(cur, parent.get('nr_palety')):
+            return None, None, 'Paleta ma blokadę lub rezerwację przesunięcia.'
         if float(parent.get('stan_magazynowy') or 0) < int(sub['ilosc_szt']):
             return None, None, 'Stan palety głównej jest mniejszy niż ilość na podrolce.'
         return sub, parent, None
-
-    @staticmethod
-    def _mark_plan_subroll_dispatched(subroll_id: int, plan_id: int) -> int | None:
-        """Link newly created LP01 roll record back to the dispatched sub-roll."""
-        conn = app_db.get_db_connection()
-        try:
-            cur = conn.cursor(dictionary=True)
-            cur.execute(
-                """
-                SELECT opakowanie_id
-                FROM agro_plan_opakowania
-                WHERE plan_id = %s AND is_active = TRUE
-                ORDER BY id DESC LIMIT 1
-                """,
-                (plan_id,),
-            )
-            latest_link = cur.fetchone()
-            lp01_id = int(latest_link['opakowanie_id']) if latest_link else None
-            PackagingSubrollRepository.mark_dispatched_to_lp01(cur, subroll_id, lp01_id)
-            conn.commit()
-            return lp01_id
-        finally:
-            conn.close()
 
     @staticmethod
     def dispatch_subroll_to_lp01(cmd: SubrollDispatchCommand) -> tuple[bool, str, dict | None]:
@@ -175,7 +160,24 @@ class PackagingSubrollCommands:
         conn = app_db.get_db_connection()
         try:
             cur = conn.cursor(dictionary=True)
-            PackagingSubrollRepository.ensure_table(cur)
+            PackagingSubrollRepository.require_transactional_storage(cur)
+            if cmd.plan_id:
+                # This read only resolves identity. assign rechecks and locks the roll,
+                # order, and source, then commits stock and roll status together.
+                selected = PackagingSubrollRepository.find_by_id(cur, cmd.subroll_id)
+                conn.rollback()
+                if not selected:
+                    return False, 'Nie znaleziono podrolki.', None
+                result = {}
+                ok, message = FolioAssignmentService.assign(
+                    selected['parent_opakowanie_id'], cmd.plan_id, selected['ilosc_szt'],
+                    cmd.user_login, role=cmd.roll_role, request_key=cmd.request_key,
+                    previous_remaining=cmd.previous_remaining,
+                    replacement_at=cmd.replacement_at, replacement_reason=cmd.replacement_reason,
+                    recovery_reason=cmd.recovery_reason,
+                    subroll_id=cmd.subroll_id, assignment_result=result,
+                )
+                return ok, message, result if ok else None
             sub, parent, err_msg = PackagingSubrollCommands._validate_dispatch_target(
                 cur,
                 cmd.subroll_id,
@@ -184,7 +186,6 @@ class PackagingSubrollCommands:
                 conn.rollback()
                 return False, err_msg or 'Nieprawidłowa podrolka.', None
 
-            parent_id = int(parent['id'])
             amount = int(sub['ilosc_szt'])
             if not cmd.plan_id:
                 lp01_id, lp01_sscc = PackagingSubrollCommands._detach_without_plan(
@@ -204,24 +205,6 @@ class PackagingSubrollCommands:
             return False, f'Błąd wydania podrolki: {err}', None
         finally:
             conn.close()
-
-        ok, message = FolioAssignmentService.assign(
-            parent_id,
-            cmd.plan_id,
-            amount,
-            cmd.user_login,
-            role=cmd.roll_role,
-            request_key=cmd.request_key,
-            previous_remaining=cmd.previous_remaining,
-        )
-        if not ok:
-            return False, message, None
-
-        lp01_id = PackagingSubrollCommands._mark_plan_subroll_dispatched(
-            cmd.subroll_id,
-            cmd.plan_id,
-        )
-        return True, message, {'lp01_id': lp01_id}
 
     @staticmethod
     def _find_locked_mother_pallet(cur, identifier: str | int) -> dict | None:
@@ -243,14 +226,6 @@ class PackagingSubrollCommands:
     ) -> tuple[dict | None, dict | None, int, str | None]:
         """Validate unassigned LP01 roll, target warehouse mother pallet, and film match."""
         cur.execute(
-            "SELECT id FROM agro_plan_opakowania "
-            "WHERE opakowanie_id=%s AND is_active=TRUE LIMIT 1",
-            (cmd.lp01_item_id,),
-        )
-        if cur.fetchone():
-            return None, None, 0, 'Najpierw rozlicz lub zwolnij rolkę w sekcji Folia zlecenia.'
-
-        cur.execute(
             "SELECT * FROM magazyn_opakowania WHERE id=%s FOR UPDATE",
             (cmd.lp01_item_id,),
         )
@@ -259,15 +234,32 @@ class PackagingSubrollCommands:
         if not lp_roll or lp_loc not in ('LP01', 'MASZYNA'):
             return None, None, 0, 'Nie znaleziono rolki na stanowisku LP01.'
 
-        avail_qty = int(round(float(lp_roll.get('stan_magazynowy') or 0)))
-        return_qty = int(round(float(cmd.amount))) if cmd.amount is not None else avail_qty
+        cur.execute(
+            "SELECT id FROM agro_plan_opakowania "
+            "WHERE opakowanie_id=%s AND is_active=TRUE LIMIT 1 FOR UPDATE",
+            (cmd.lp01_item_id,),
+        )
+        if cur.fetchone():
+            return None, None, 0, 'Najpierw rozlicz lub zwolnij rolkę w sekcji Folia zlecenia.'
+
+        avail_qty = float(lp_roll.get('stan_magazynowy') or 0)
+        raw_qty = float(cmd.amount) if cmd.amount is not None else avail_qty
+        if not math.isfinite(raw_qty) or not raw_qty.is_integer() or not math.isfinite(avail_qty) or not avail_qty.is_integer():
+            return None, None, 0, 'Ilość musi być całkowitą liczbą sztuk.'
+        return_qty = int(raw_qty)
         if return_qty <= 0 or return_qty > avail_qty:
             return None, None, 0, f'Nieprawidłowa ilość do zwrotu (dostępne: {avail_qty} szt).'
 
+        from app.services.folio.roll_origin import find_roll_origin
+        origin = find_roll_origin(cur, cmd.lp01_item_id)
+        if not origin:
+            return None, None, 0, 'Brak potwierdzonej palety źródłowej tej rolki. Nie można wybrać zastępczej matki. Zwróć rolkę na regał jako osobną pozycję.'
         mother = PackagingSubrollCommands._find_locked_mother_pallet(cur, cmd.mother_identifier)
+        if not mother or int(mother['id']) != int(origin['source_id']):
+            return None, None, 0, 'To nie jest paleta-matka tej rolki. Zwrot jest dozwolony wyłącznie na zapisaną paletę źródłową.'
         mother_loc = str((mother or {}).get('lokalizacja') or '').strip().upper()
         invalid_locs = ('LP01', 'MASZYNA', 'ZUZYTE', 'ZUŻYTE', 'ARCHIWUM')
-        if not mother or int(mother['id']) == int(lp_roll['id']) or mother_loc in invalid_locs:
+        if not mother or int(mother['id']) == int(lp_roll['id']) or not mother_loc or mother_loc in invalid_locs:
             return None, None, 0, 'Wskazana paleta-matka w magazynie jest niedostępna.'
 
         if normalize_film_name(mother.get('nazwa')) != normalize_film_name(lp_roll.get('nazwa')):
@@ -276,6 +268,20 @@ class PackagingSubrollCommands:
                 f"do palety '{mother.get('nazwa')}'."
             )
             return None, None, 0, err
+        from app.services.magazyn_dostawy.commands.pallet_lock_manager import PalletLockManager
+        for item in (lp_roll, mother):
+            if item.get('is_blocked') or PalletLockManager.has_protected_block(cur, item.get('nr_palety')):
+                return None, None, 0, 'Rolka lub paleta ma blokadę albo jest zarezerwowana do przesunięcia.'
+        # Unknown batch numbers must not silently merge different physical lots.
+        def batch(value):
+            return str(value or '').strip().casefold()
+        if batch(mother.get('nr_partii')) != batch(lp_roll.get('nr_partii')):
+            return None, None, 0, 'Partia rolki różni się od partii palety-matki.'
+        for field in ('data_produkcji', 'data_przydatnosci'):
+            if mother.get(field) != lp_roll.get(field):
+                return None, None, 0, 'Daty rolki różnią się od danych palety-matki.'
+        from app.services.folio.stock_guards import require_unassigned
+        require_unassigned(cur,mother['id'])
         return lp_roll, mother, return_qty, None
 
     @staticmethod
@@ -318,7 +324,7 @@ class PackagingSubrollCommands:
         conn = app_db.get_db_connection()
         try:
             cur = conn.cursor(dictionary=True)
-            PackagingSubrollRepository.ensure_table(cur)
+            PackagingSubrollRepository.require_transactional_storage(cur)
             lp_roll, mother, return_qty, err_msg = (
                 PackagingSubrollCommands._validate_lp01_return_pair(cur, cmd)
             )

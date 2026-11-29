@@ -21,7 +21,6 @@ def load_daily_progress(connection,day,line,order_ids=None):
         for row in orders:
             daily=defaultdict(float)
             sources=[(batches,'waga','data_dodania','1=1'),(doses,'kg','data_potwierdzenia','potwierdzone=1 AND COALESCE(anulowana,0)=0')] if row['sekcja']=='Zasyp' else [(pallets,'waga','data_dodania','1=1')]
-            if row['sekcja']=='Zasyp' and line=='AGRO':sources.append(('wiaderka_maluchy','waga_calkowita','data_zasypania',"UPPER(linia)='AGRO' AND status='wrzucone_do_mieszalnika'"))
             for source,weight,event_time,condition in sources:
                 cursor.execute(f"SELECT DATE({event_time}) AS day,SUM({weight}) AS kg FROM {source} WHERE plan_id=%s AND {event_time}<DATE_ADD(%s,INTERVAL 1 DAY) AND {condition} GROUP BY DATE({event_time})",(row['id'],day))
                 for event in cursor.fetchall():daily[str(event['day'])]+=float(event['kg'] or 0)

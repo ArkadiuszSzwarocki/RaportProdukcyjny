@@ -89,6 +89,8 @@ function initWarehouseDashboard() {
         populateBlockedFilter();
     }
 
+    if (typeof populateWarehouseTypeFilter === 'function') populateWarehouseTypeFilter();
+
     // 6. Odtwórz wyszukiwarkę
     const searchInput = document.getElementById('searchInput');
     const clearBtn = document.getElementById('clearSearchBtn');

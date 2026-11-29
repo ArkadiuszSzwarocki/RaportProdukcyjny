@@ -187,6 +187,7 @@ def edycja_dostawy(dostawa_id=None):
         wszystkie_produkty = set()
         for query, p in [
             ("SELECT DISTINCT nazwa FROM slownik_surowcow WHERE nazwa IS NOT NULL AND TRIM(nazwa) != ''", ()),
+            ("SELECT DISTINCT nazwa FROM magazyn_opakowania WHERE nazwa IS NOT NULL AND TRIM(nazwa) != ''", ()),
             ("SELECT DISTINCT nazwa FROM magazyn_dodatki WHERE linia = %s AND nazwa IS NOT NULL AND TRIM(nazwa) != ''", (linia,)),
             (f"SELECT DISTINCT produkt as nazwa FROM {table_wg} WHERE produkt IS NOT NULL AND TRIM(produkt) != ''", ())
         ]:

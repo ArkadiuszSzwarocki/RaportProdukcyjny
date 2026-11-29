@@ -131,10 +131,13 @@ class PalletStatusService:
                 table = get_table_name('magazyn_palety', linia)
                 col_qty = 'waga_netto'
 
-            cursor.execute(f"SELECT * FROM {table} WHERE id = %s", (pallet_id,))
+            cursor.execute(f"SELECT * FROM {table} WHERE id = %s FOR UPDATE", (pallet_id,))
             p = cursor.fetchone()
             if not p:
                 return False, "Paleta nie znaleziona."
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                require_no_history(cursor,pallet_id)
             
             if p.get('is_blocked'):
                 return False, "NIE MOŻNA WYDAĆ ZABLOKOWANEJ PALETY!"
@@ -156,6 +159,9 @@ class PalletStatusService:
 
             conn.commit()
             return True, "Paleta została wydana i zarchiwizowana."
+        except ValueError as exc:
+            conn.rollback()
+            return False,str(exc)
         finally:
             conn.close()
 
@@ -186,6 +192,9 @@ class PalletStatusService:
             from app.core.shared_inventory_permissions import can_archive_stock
             if has_request_context() and not can_archive_stock(p):
                 return False, 'Archiwizacja materiału na magazynie wymaga roli admin, masteradmin, zarzad lub lider.'
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                require_no_history(cursor,pallet_id)
 
             if p.get('is_blocked'):
                 return False, "NIE MOŻNA ZARCHIWIZOWAĆ ZABLOKOWANEJ PALETY!"
@@ -212,5 +221,8 @@ class PalletStatusService:
 
             conn.commit()
             return True, "Paleta została przeniesiona do archiwum."
+        except ValueError as exc:
+            conn.rollback()
+            return False,str(exc)
         finally:
             conn.close()

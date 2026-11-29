@@ -110,11 +110,9 @@ class PeriodicReportService:
                 event_args=[]
                 for source,alias,weight,event_time,condition in [
                     (batches,'b','waga','data_dodania','1=1'),
-                    (doses,'d','kg','data_potwierdzenia','d.potwierdzone=1 AND COALESCE(d.anulowana,0)=0'),
-                    ('wiaderka_maluchy','w','waga_calkowita','data_zasypania',"w.status='wrzucone_do_mieszalnika' AND UPPER(w.linia)=%s")]:
+                    (doses,'d','kg','data_potwierdzenia','d.potwierdzone=1 AND COALESCE(d.anulowana,0)=0')]:
                     sources.append(f'SELECT {alias}.plan_id,DATE(COALESCE({alias}.{event_time},p.data_planu)) AS production_date,{alias}.{weight} AS kg,({alias}.{event_time} IS NULL) AS fallback_date FROM {source} {alias} JOIN {table} p ON p.id={alias}.plan_id WHERE COALESCE({alias}.{event_time},p.data_planu) >= %s AND COALESCE({alias}.{event_time},p.data_planu) < %s AND {condition}')
                     event_args.extend([start,end])
-                    if alias=='w':event_args.append(current_line)
                 cursor.execute('SELECT plan_id,production_date,ROUND(SUM(kg),3) AS kg,SUM(fallback_date) AS fallback_dates FROM ('+' UNION ALL '.join(sources)+') production_events GROUP BY plan_id,production_date',tuple(event_args))
                 batch_events=defaultdict(list)
                 for event in cursor.fetchall():

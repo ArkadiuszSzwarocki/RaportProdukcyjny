@@ -3,7 +3,7 @@
   "short_name": "RaportProdukcji",
   "description": "System zarządzania produkcją, magazynem i logistyką",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#0f172a",
   "theme_color": "#2563eb",
   "orientation": "any",
@@ -13,5 +13,9 @@
       "sizes": "64x64 32x32 24x24 16x16",
       "type": "image/x-icon"
     }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone"
   ]
 }

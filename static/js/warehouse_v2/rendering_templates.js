@@ -241,7 +241,7 @@ function generateTableRow(item, index) {
         </td>
         <td data-label="Produkt" class="product-cell">
             <div class="product-inline-flow" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;">
-                <strong class="text-primary product-title" style="font-size: 13px; font-weight: 700; color: #0f172a;">${displayName}</strong>
+                <strong class="text-primary product-title" style="font-size: 13px; font-weight: 700; color: #0f172a;">${displayName}</strong>${renderWarehouseSubrollNotice(item)}
                 ${item.is_depozyt ? '<span class="badge deposit-tag" style="background: #e0e7ff; color: #3730a3; border: 1px solid #a5b4fc; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase;"><span class="material-icons" style="font-size: 11px;">inventory</span> DEPOZYT</span>' : ''}
                 ${fifoBadge ? `<span class="desktop-only-fifo">${fifoBadge}</span>` : ''}
                 <span class="mobile-sscc-badge" style="display: none; align-items: center; gap: 4px; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #1e293b;">
@@ -253,12 +253,13 @@ function generateTableRow(item, index) {
         </td>
         <td data-label="Opakowanie" class="packaging-cell">
             ${formatPackagingBadge(item.packaging_type, item.id, item.type, item.linia, item.raw_packaging_type || item.typ_opakowania)}
-            ${Number(item.subrolls_count) > 0 ? `<span class="wh-subrolls-pill">📦 ${Number(item.subrolls_count)} ${Number(item.subrolls_count) === 1 ? 'podrolka' : (Number(item.subrolls_count) < 5 ? 'podrolki' : 'podrolek')}</span>` : ''}
+            
         </td>
         <td data-label="Ilość" class="amount-cell">
             <div class="amount-box-inner">
                 <strong class="amount-val">${item.amount}</strong>
                 <span class="amount-unit">${item.unit || 'kg'}</span>
+                ${item.weight_kg != null ? `<small style="display:block;color:#64748b;">${Number(item.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg</small>` : ''}
             </div>
         </td>
         <td data-label="Lokalizacja" class="location-cell" data-loc-raw="${item.location}">
@@ -339,11 +340,12 @@ function generateGridCard(item) {
         </div>
         <div class="card-body">
             <div class="product-name">${displayName}${item.is_depozyt ? ' <span class="badge deposit-tag" style="background: #e0e7ff; color: #3730a3; border: 1px solid #a5b4fc; font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 4px; display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase; vertical-align: middle; margin-left: 4px;"><span class="material-icons" style="font-size: 11px;">inventory</span> DEPOZYT</span>' : ''}</div>
-            <div style="margin: 4px 0;">${formatPackagingBadge(item.packaging_type, item.id, item.type, item.linia, item.raw_packaging_type || item.typ_opakowania)}${Number(item.subrolls_count) > 0 ? `<span class="wh-subrolls-pill">📦 ${Number(item.subrolls_count)}</span>` : ''}</div>
+            <div style="margin: 4px 0;">${formatPackagingBadge(item.packaging_type, item.id, item.type, item.linia, item.raw_packaging_type || item.typ_opakowania)}${renderWarehouseSubrollNotice(item)}</div>
             ${batchSubtitle}
             <div class="amount-row">
                 <span class="val">${item.amount}</span>
                 <span class="unit">${item.unit}</span>
+                ${item.weight_kg != null ? `<small style="font-size:13px;color:#64748b;"> · ${Number(item.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg</small>` : ''}
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b; margin-top: 6px; padding-top: 4px; border-top: 1px dashed #e2e8f0;">
                 <span>Prod: <strong style="color: #334155;">${item.date_prod}</strong></span>
@@ -395,6 +397,11 @@ function _updateFilterBanner(filter, visible, total) {
 
     // Build filter badges
     const parts = [];
+    const typeFilter = document.getElementById('warehouseTypeFilter');
+    if (typeFilter && typeFilter.value) {
+        const typeText = typeFilter.selectedOptions[0].textContent.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        parts.push('Opakowanie: <strong>' + typeText + '</strong>');
+    }
     if (hasSearch) parts.push(`Szukaj: <strong>"${filter}"</strong>`);
     if (hasWarehouse) parts.push(`Magazyn: <strong>${currentWarehouseId}</strong>`);
     if (hasRack) parts.push(`Regał: <strong>${currentSubWarehouseId}</strong>`);
@@ -418,6 +425,9 @@ function _updateFilterBanner(filter, visible, total) {
 }
 
 function clearAllFilters() {
+    const typeFilter = document.getElementById('warehouseTypeFilter');
+    if (typeFilter) typeFilter.value = '';
+    localStorage.removeItem('warehouse_packaging_filter');
     const input = document.getElementById('searchInput');
     if (input) { 
         input.value = ''; 
@@ -625,3 +635,14 @@ function isMatch(allText, locText, filter, locationFiltersArray, item = null) {
 
 console.log("[warehouse_v2] Logika filtrowania zainicjowana.");
 
+
+
+function renderWarehouseSubrollNotice(item) {
+    const count = Number(item.subrolls_count || 0);
+    if (count <= 0) return '';
+    const pieces = Number(item.subrolls_total_szt || 0);
+    const loose = Math.max(Number(item.amount || 0) - pieces, 0);
+    const fmt = n => n.toLocaleString('pl-PL');
+    const description = `Podrolki: ${fmt(count)} · ${fmt(pieces)} szt. w rolkach · ${fmt(loose)} szt. luzem. Otwórz paletę, aby zobaczyć szczegóły.`;
+    return `<span class="wh-subroll-notice" title="${description}" role="img" aria-label="${description}"><span class="material-icons" aria-hidden="true">call_split</span></span>`;
+}

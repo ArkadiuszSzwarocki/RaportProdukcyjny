@@ -1,8 +1,8 @@
 {% extends "includes/scanner_layout.html" %}
 
 {% block scanner_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner.css') }}?v=20261014_1848">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner_components.css') }}?v=20261127_1">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner.css') }}?v=20261128_toast_close">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner_components.css') }}?v=20261128_lp01_dialog">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/packaging_subrolls.css') }}?v=20261127_single2">
 <link rel="stylesheet"
   href="{{ url_for('static', filename='css/scanner/high_bay_camera_scanner.css') }}?v=20260822_2135">
@@ -41,6 +41,7 @@
 {% include "scanner/modals/_modal_restore.html" %}
 {% include "scanner/modals/_modal_wg_accept.html" %}
 {% include "scanner/modals/_modal_lp01_dispatch.html" %}
+{% include "scanner/modals/_modal_film_swap.html" %}
 {% include "scanner/modals/_modal_pallet_history.html" %}
 {% include "scanner/modals/_modal_high_bay_camera.html" %}
 {% endblock %}

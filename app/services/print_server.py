@@ -334,6 +334,19 @@ class PrintServer:
         )
         unit = 'szt.' if is_packaging else 'kg'
         quantity = self._format_qty_display(payload.get('ilosc'))
+        weight_suffix = ''
+        quantity_font = '85,85'
+        detail_qr_y = 975
+        if is_packaging:
+            from app.services.film_quantity import conversion_weights, tape_weight_fields
+            fields = tape_weight_fields(name, payload.get('ilosc') or 0, conversion_weights())
+            if not fields and payload.get('piece_weight_kg'):
+                fields = tape_weight_fields(name,payload.get('ilosc') or 0,{name.casefold():payload['piece_weight_kg']})
+            if fields:
+                weight = format(fields['weight_kg'], '.3f').rstrip('0').rstrip('.')
+                weight_suffix = f'^FO430,1150^A0N,34,28^FD{weight} kg^FS'
+                quantity_font = '48,36'
+                detail_qr_y = 940
         batch = _zpl_text(payload.get('partia') or payload.get('nr_partii') or '---', 60)
         production = _zpl_text(
             payload.get('data') or payload.get('data_produkcji') or datetime.now().strftime('%Y-%m-%d'), 30
@@ -367,8 +380,9 @@ class PrintServer:
 ^FO40,825^A0N,45,45^FDPRODUKCJA: {production}^FS
 ^FO40,900^A0N,45,45^FDTERMIN: {expiry}^FS
 ^FO40,1070^A0N,60,60^FDILOSC:^FS
-^FO40,1140^A0N,85,85^FD{quantity} {unit}^FS
-^FO583,975^BQN,2,3^FDQA,{qr_data}^FS
+^FO40,1140^A0N,{quantity_font}^FD{quantity} {unit}^FS
+{weight_suffix}
+^FO583,{detail_qr_y}^BQN,2,3^FDQA,{qr_data}^FS
 ^PQ{copies}
 ^XZ"""
 

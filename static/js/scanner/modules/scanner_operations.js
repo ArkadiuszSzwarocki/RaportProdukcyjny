@@ -6,13 +6,6 @@ function isLP01Packaging(pallet) {
     ['szt', 'szt.'].includes(String(pallet.jednostka || pallet.unit || '').trim().toLowerCase())));
 }
 
-function openSubrollLP01Modal(subrollId) {
-  if (!currentPallet || !Array.isArray(currentPallet.subrolls)) return;
-  const sub = currentPallet.subrolls.find((item) => Number(item.id) === Number(subrollId));
-  if (!sub) return;
-  openLP01Modal('LP01', sub);
-}
-
 function openLP01Modal(loc, subrollOverride) {
   if (!currentPallet) return;
   activeSubrollForLP01 = subrollOverride || null;
@@ -26,6 +19,8 @@ function openLP01Modal(loc, subrollOverride) {
   pendingLP01Loc = loc || 'LP01';
   const overlay = document.getElementById('lp01ModalOverlay');
   if (!overlay) return;
+  // Keep the dialog above the application header and outside content stacking contexts.
+  if (overlay.parentElement !== document.body) document.body.appendChild(overlay);
 
   const matNameEl = document.getElementById('lp01ModalMatName');
   const sourceLocEl = document.getElementById('lp01ModalSourceLoc');
@@ -75,20 +70,6 @@ function closeLP01Modal() {
   if (scanInput) {
     scanInput.value = '';
     scanInput.focus();
-  }
-}
-
-function setLP01Qty(val) {
-  const qtyInput = document.getElementById('lp01ModalQty');
-  if (!qtyInput || !currentPallet) return;
-  const maxQty = parseFloat(currentPallet.stan_magazynowy || 0);
-  if (val === 'max') {
-    qtyInput.value = maxQty;
-  } else {
-    const num = parseFloat(val);
-    if (!isNaN(num) && num > 0) {
-      qtyInput.value = Math.min(num, maxQty);
-    }
   }
 }
 
@@ -402,4 +383,79 @@ async function confirmScannerRestore() {
       btn.innerHTML = '<span class="material-icons" style="font-size:18px;">check</span> Przywróć na stan';
     }
   }
+}
+
+
+async function swapScannedPreparedRoll(machine) {
+  const code = currentPallet && currentPallet.scanned_roll_code;
+  setProcessingState(true);
+  try {
+    const response = await fetch('/api/lp01/film-swap?' + new URLSearchParams({roll_code: code, machine}), {
+      credentials: 'same-origin'
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(scannerResponseMessage(result));
+    const swap = result.data;
+    const accepted = await confirmFilmSwapPopup(swap);
+    if (!accepted) return;
+    const save = await fetch('/api/lp01/film-swap', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({roll_code: code, machine, link_id: swap.link_id, close_link_id: swap.close_link_id, counter: swap.counter, declared: swap.declared, difference: swap.difference,
+        confirm_declared: true, confirm_difference: true, confirm_empty: true, confirm_installed: true})
+    });
+    const saved = await save.json();
+    if (!save.ok || !saved.success) throw new Error(scannerResponseMessage(saved));
+    showToast(scannerResponseMessage(saved), 'success');
+    if (window.AppDialog && typeof window.AppDialog.alert === 'function') await window.AppDialog.alert(saved.message);
+    resetScanner({silent:true});
+    refreshSidebarBadgesSilently();
+  } catch (error) {
+    showToast(error.message || 'Nie udało się wymienić rolki.', 'danger');
+  } finally {
+    setProcessingState(false);
+    const input = document.getElementById('scanInput');
+    if (input) { input.value = ''; input.focus(); }
+  }
+}
+
+
+function confirmFilmSwapPopup(swap) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('filmSwapOverlay');
+    if (!overlay) throw new Error('Nie udało się otworzyć formularza wymiany. Odśwież skaner.');
+    document.body.appendChild(overlay);
+    const signed = (swap.difference >= 0 ? '+' : '') + swap.difference;
+    document.getElementById('filmSwapOrder').textContent = `Zlecenie #${swap.plan_id} · rolka ${swap.roll_code}`;
+    document.getElementById('filmSwapSummary').textContent = `Poprzednia rolka — zapisano: ${swap.declared} szt.\nZużycie od założenia według licznika: ${swap.used} szt.\nRóżnica ilości: ${signed} szt.\nNowa rolka: ${swap.new_quantity} szt. · licznik wymiany: ${swap.counter}`;
+    document.getElementById('filmSwapDeclaredText').textContent = `Potwierdzam, że poprzednią rolkę zapisano w systemie jako ${swap.declared} szt.`;
+    document.getElementById('filmSwapDifferenceText').textContent = `Potwierdzam zużycie ${swap.used} szt. i różnicę ${signed} szt. wobec zapisanych ${swap.declared} szt. Akceptuję korektę ilości rolki (nie stratę).`;
+    const checks = ['filmSwapDeclared','filmSwapDifference','filmSwapEmpty','filmSwapInstalled'].map(id=>document.getElementById(id));
+    const confirm = document.getElementById('filmSwapConfirm');
+    const status = document.getElementById('filmSwapStatus');
+    const update = () => {
+      const count = checks.filter(input=>input.checked).length;
+      confirm.disabled = count !== checks.length;
+      status.textContent = `Potwierdzono ${count} z ${checks.length} wymaganych punktów.`;
+    };
+    const finish = accepted => {
+      overlay.hidden = true;
+      checks.forEach(input=>{input.onchange=null;});
+      overlay.onkeydown=null;
+      resolve(accepted);
+    };
+    checks.forEach(input=>{input.checked=false;input.onchange=update;});
+    confirm.onclick = () => {if (checks.every(input=>input.checked)) finish(true);};
+    document.getElementById('filmSwapCancel').onclick=()=>finish(false);
+    document.getElementById('filmSwapClose').onclick=()=>finish(false);
+    overlay.onkeydown=event=>{
+      if(event.key==='Escape') finish(false);
+      if(event.key==='Tab') {
+        const focusable=Array.from(overlay.querySelectorAll('button,input')).filter(el=>!el.disabled);
+        const first=focusable[0],last=focusable[focusable.length-1];
+        if(event.shiftKey && document.activeElement===first){event.preventDefault();last.focus();}
+        else if(!event.shiftKey && document.activeElement===last){event.preventDefault();first.focus();}
+      }
+    };
+    update();overlay.hidden=false;checks[0].focus();
+  });
 }

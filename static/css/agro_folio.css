@@ -283,3 +283,75 @@
         .roll-stats-grid    { grid-template-columns: repeat(3, 1fr); }
         .close-roll-form .form-row { grid-template-columns: 1fr; }
     }
+.foil-panel {background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:20px;margin:20px 0;scroll-margin-top:90px;}
+.foil-panel h2 {margin:0 0 10px;font-size:1.15rem;}
+.foil-withdrawal-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;align-items:start;}
+.foil-withdrawal-grid label {display:flex;flex-direction:column;gap:7px;min-width:0;font-weight:600;}
+.foil-withdrawal-grid .foil-source {grid-column:1/-1;}
+.foil-withdrawal-grid input,.foil-withdrawal-grid select {width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid #94a3b8;border-radius:7px;box-sizing:border-box;}
+.foil-withdrawal-grid small {font-weight:400;color:#475569;}
+.foil-withdrawal-grid [hidden] {display:none!important;}
+.foil-submit {min-height:44px;align-self:start;background:#166534;color:#fff;border:0;border-radius:7px;padding:12px;}
+.foil-help {padding:12px;background:#eff6ff;border-radius:8px;margin-bottom:18px;}
+.foil-help summary {cursor:pointer;font-weight:600;}
+.roll-card input {max-width:100%;min-height:44px;box-sizing:border-box;}
+.roll-card button {min-height:44px;white-space:normal;}
+
+.folio-page {width:100%;min-width:0;box-sizing:border-box;}
+.folio-page > * {min-width:0;max-width:100%;box-sizing:border-box;}
+.folio-header {flex-wrap:wrap;}
+.folio-header .badge-plan {max-width:100%;overflow-wrap:anywhere;}
+.folio-summary-grid {grid-template-columns:repeat(4,minmax(0,1fr));}
+.folio-summary-card {min-width:0;overflow-wrap:anywhere;}
+.roll-card {min-width:0;overflow-wrap:anywhere;}
+.roll-stats-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+.foil-production-context {flex-wrap:wrap;}
+@media(max-width:720px) {
+  .folio-page {padding:14px 12px 30px;}
+  .folio-summary-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .folio-header h1 {font-size:1.2rem;}
+  .roll-stats-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .roll-stat:last-child {grid-column:1/-1;}
+}
+
+/* Film workspace, aligned with application cards and form controls. */
+.folio-page { max-width: 1280px; font-family: 'Inter', system-ui, sans-serif; font-size: 14px; color: #1e293b; line-height: 1.5; }
+.folio-page *, .folio-page *::before, .folio-page *::after { box-sizing: border-box; }
+.folio-header { padding: 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; gap: 12px; }
+.folio-header h1 { font-size: 22px; }
+.folio-page h2 { font-size: 17px; }
+.folio-auto-status { display: flex; gap: 12px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 16px 20px; border-radius: 12px; margin-bottom: 24px; }
+.folio-auto-status p { margin: 5px 0 0; }
+.folio-auto-status [data-auto-roll-message]:empty { display: none; }
+.folio-rolls-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; align-items: start; }
+.folio-rolls-grid .roll-card { margin: 0; border: 1px solid #e2e8f0; border-top: 4px solid #16a34a; padding: 20px; }
+.folio-rolls-grid .roll-card--prepared { border-top-color: #2563eb; }
+.roll-card--prepared .roll-badge-active { color: #1d4ed8; background: #dbeafe; }
+.folio-page .roll-card-header strong { font-size: 18px; }
+.folio-page .roll-card p { line-height: 1.6; }
+.folio-page .roll-card label { display: block; font-weight: 600; margin: 10px 0 6px; }
+.folio-page .roll-card input:not([type=checkbox]), .folio-page .roll-card select { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font: inherit; font-size: 16px; }
+.folio-page .roll-card input[type=checkbox] { min-height: auto; }
+.folio-page .roll-card details { margin: 14px 0; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+.folio-page .roll-card summary { cursor: pointer; font-weight: 600; }
+.folio-page .roll-card button, .folio-page .foil-submit { width: 100%; margin: 8px 0 0; padding: 11px 14px; border-radius: 8px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font: inherit; font-weight: 700; }
+.folio-page .roll-stat { padding: 12px 8px; }
+.folio-page .stat-label { font-size: 10px; }
+.folio-page .stat-value { font-size: 20px; }
+.folio-page .foil-panel { border-color: #e2e8f0; padding: 20px; }
+.folio-page .folio-history-table { font-size: 13px; }
+@media(max-width: 1000px) { .folio-rolls-grid { grid-template-columns: minmax(0,1fr); } }
+@media(max-width: 600px) {
+ .folio-page { padding: 12px 8px 24px; }
+ .folio-header { padding: 14px; }
+ .folio-header h1 { font-size: 18px; }
+ .folio-header .badge-plan { width: 100%; border-radius: 8px; }
+ .folio-auto-status { padding: 14px; }
+ .folio-rolls-grid .roll-card { padding: 14px; }
+ .folio-page .foil-panel { padding: 14px; }
+ .folio-page .roll-stats-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+ .folio-page .roll-stat:last-child { grid-column: auto; }
+ .folio-page .stat-value { font-size: 17px; }
+}
+
+.folio-page [hidden] { display: none !important; }

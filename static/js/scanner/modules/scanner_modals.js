@@ -358,7 +358,7 @@ function _refreshSingleSubrollBadge() {
   const num = rollInp ? _parseScannerTapeDecimal(rollInp.value) : NaN;
   if (_scannerTapeSplitMode === 'szt') {
     badgeEl.textContent = (isFinite(num) && num > 0)
-      ? `${Math.round(num).toLocaleString('pl-PL')} szt`
+      ? `${Math.round(num).toLocaleString('pl-PL')} szt${Number(bagInp?.value?.replace(',', '.')) > 0 ? ` · ${(Math.round(num) * Number(bagInp.value.replace(',', '.'))).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg` : ''}`
       : '—';
     return;
   }
@@ -379,7 +379,7 @@ function setScannerTapeSplitMode(mode) {
   const isKg = _scannerTapeSplitMode === 'kg';
   if (kgBtn) kgBtn.classList.toggle('is-active', isKg);
   if (sztBtn) sztBtn.classList.toggle('is-active', !isKg);
-  if (bagRow) bagRow.classList.toggle('is-hidden', !isKg);
+  if (bagRow) bagRow.classList.remove('is-hidden');
   if (lbl) {
     lbl.textContent = isKg
       ? 'Waga dodawanej podrolki (kg):'
@@ -421,7 +421,9 @@ function _updateScannerTapeSummary() {
       const remNote = rem > 0
         ? ` &nbsp;|&nbsp; Nierozpisane zostanie: <strong>${rem.toLocaleString('pl-PL')} szt</strong>`
         : ' &nbsp;(100% wolnej puli przypisane)';
-      sumEl.innerHTML = `Podrolka #${nextNr}: <strong>${pcs.toLocaleString('pl-PL')} szt</strong>${remNote}`;
+      const factor = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
+      const weight = Number.isFinite(factor) && factor > 0 ? ` · ${(pcs * factor).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg` : '';
+      sumEl.innerHTML = `Podrolka #${nextNr}: <strong>${pcs.toLocaleString('pl-PL')} szt${weight}</strong>${remNote}`;
       _applyScannerTapeSubmitState(true);
     }
     return;

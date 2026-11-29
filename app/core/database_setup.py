@@ -388,7 +388,7 @@ def _create_tables(cursor):
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_mor_parent_status (parent_opakowanie_id, status),
             INDEX idx_mor_lp01_opak (lp01_opakowanie_id)
-        )
+        ) ENGINE=InnoDB
     """)
 
     cursor.execute("""

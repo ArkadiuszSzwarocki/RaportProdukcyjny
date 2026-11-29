@@ -64,17 +64,9 @@
                 if (type === 'global') {
                     pill.textContent = data.counter + ' szt.';
                 } else {
-                    if (data.local_counter !== undefined) {
-                        pill.textContent = data.local_counter + ' szt.';
-                    } else {
-                        // Real/Current counter = global - start
-                        let startVal = Number(data.start_counter);
-                        if (isNaN(startVal) || data.start_counter === undefined) {
-                            startVal = Number(pill.getAttribute('data-start-counter') || 0);
-                        }
-                        const realVal = Math.max(0, Number(data.counter) - startVal);
-                        pill.textContent = realVal + ' szt.';
-                    }
+                    const startVal = Number(pill.getAttribute('data-start-counter') || 0);
+                    const realVal = Math.max(0, Number(data.counter) - startVal);
+                    pill.textContent = realVal + ' szt.';
                 }
                 pill.style.display = 'inline-block';
             }
@@ -133,15 +125,10 @@
                 const bagsPerLayer = parseInt(document.getElementById('bags-per-layer').value) || 4;
                 const bagsPerPallet = parseInt(document.getElementById('bags-per-pallet').value) || 40;
                 
-                let produced = 0;
-                if (data.local_counter !== undefined && data.local_counter > 0) {
-                    produced = data.local_counter;
-                } else {
-                    const realPill = document.querySelector('[data-machine-counter-pill][data-counter-type="real"]');
-                    const startVal = Number(realPill ? realPill.getAttribute('data-start-counter') : 0);
-                    produced = Math.max(0, Number(data.counter || 0) - startVal);
-                }
-                
+                const realPill = document.querySelector('[data-machine-counter-pill][data-counter-type="real"]');
+                const startVal = Number(realPill ? realPill.getAttribute('data-start-counter') : 0);
+                const produced = Math.max(0, Number(data.counter || 0) - startVal);
+
                 let stacked = 0;
                 const palletPill = document.querySelector('[data-machine-pallet-count-pill]');
                 if (palletPill) {
@@ -161,6 +148,11 @@
                     const currentLayer = Math.max(0, nrWarstwy - 1);
                     
                     stacked = (Math.max(0, realPallets) * bagsPerPallet) + (currentLayer * bagsPerLayer) + nrWorka;
+                    // Test pallets replace physical palletizer readings; use actual bag counts,
+                    // including partial pallets, rather than multiplying by a standard size.
+                    const testCounts = data.test_palletizer_by_plan?.[palletPill.dataset.planId];
+                    if (testCounts) stacked = Number(testCounts.bags);
+
                 }
                 
                 const diff = Math.max(0, produced - stacked);

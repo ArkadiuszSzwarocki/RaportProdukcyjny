@@ -37,7 +37,8 @@ def verify_database():
     from app.config import DB_CONFIG
     from app.core.database import get_active_database_name
     selected_database = get_active_database_name()
-    config = dict(DB_CONFIG, use_pure=True)
+    config = dict(DB_CONFIG)
+    config['use_pure'] = True
     connection = mysql.connector.connect(**config)
     try:
         cursor = connection.cursor()
@@ -55,9 +56,15 @@ def verify_database():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check-only', action='store_true', help='Verify the configured SQL connection without starting the app')
+    parser.add_argument('--isolated', action='store_true', help='Lock the test database and disable external integrations for film workflow tests')
     args = parser.parse_args()
     os.chdir(PROJECT)
     configure_environment()
+    if args.isolated:
+        os.environ.update(APP_INSTANCE_MODE='test',DB_NAME='biblioteka_testowa',DB_PORT='3307',
+            DB_NAME_LOCKED='true',ALLOW_RUNTIME_DB_SWITCH='false',ENABLE_BACKGROUND_DAEMONS='false',
+            ENABLE_MQTT_BRIDGE='false',PRINTER_BRIDGE_AUTOSTART='false',
+            PRINTER_ALLOW_DIRECT_TCP_FALLBACK='false',ENABLE_AUTO_REPORT_SCHEDULER='false')
     verify_database()
     if args.check_only:
         return
@@ -70,7 +77,8 @@ def main():
     if os.getenv('LOCAL_STARTUP_TRACE') == 'true':
         faulthandler.cancel_dump_traceback_later()
     print('LOCAL APPLICATION: http://127.0.0.1:8082', flush=True)
-    print('Manual email, printing and MQTT commands are enabled. The automatic report scheduler is disabled.', flush=True)
+    print('Isolated test mode: email, printing, MQTT commands and background workers are disabled.' if args.isolated else
+          'Manual email, printing and MQTT commands are enabled. The automatic report scheduler is disabled.', flush=True)
     serve(application, host='127.0.0.1', port=8082, threads=8)
 
 

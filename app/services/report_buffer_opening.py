@@ -22,9 +22,6 @@ def load_opening_buffer(connection,day,line):
             made=float(cursor.fetchone()['kg'])
             cursor.execute(f"SELECT COALESCE(SUM(kg),0) AS kg FROM {doses} WHERE plan_id=%s AND potwierdzone=1 AND COALESCE(anulowana,0)=0 AND data_potwierdzenia < %s",(pid,day))
             made+=float(cursor.fetchone()['kg'])
-            if line=='AGRO':
-                cursor.execute("SELECT COALESCE(SUM(waga_calkowita),0) AS kg FROM wiaderka_maluchy WHERE plan_id=%s AND UPPER(linia)='AGRO' AND status='wrzucone_do_mieszalnika' AND data_zasypania < %s",(pid,day))
-                made+=float(cursor.fetchone()['kg'])
             cursor.execute(f"SELECT COALESCE(SUM(p.waga),0) AS kg FROM {pallets} p JOIN {table} w ON w.id=p.plan_id WHERE w.zasyp_id=%s AND p.data_dodania < %s",(pid,day))
             packed=float(cursor.fetchone()['kg'])
             if made>packed+.001:result.append(dict(id=pid,product=source['produkt'],made=round(made,3),packed=round(packed,3),remaining=round(made-packed,3)))

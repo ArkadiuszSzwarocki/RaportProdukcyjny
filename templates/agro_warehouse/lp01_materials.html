@@ -4,6 +4,9 @@
 {% block content %}
 <style>
 .lp01-container {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     max-width: 1440px;
     margin: 0 auto;
     padding: 10px 20px 40px;
@@ -15,6 +18,15 @@
     margin-bottom: 24px;
     flex-wrap: wrap;
     gap: 16px;
+}
+.lp01-header > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.lp01-tab-nav {flex-wrap:wrap;}
+.lp01-table-card {max-width:100%;overflow-x:auto;}
+@media(max-width:720px) {
+    .lp01-container {padding:10px 12px 32px;}
+    .lp01-header h1 {font-size:1.4rem;line-height:1.35;}
+    .lp01-header .btn {white-space:normal;max-width:100%;min-height:44px;}
+    .lp01-kpi-grid {grid-template-columns:minmax(0,1fr);}
 }
 .lp01-kpi-grid {
     display: grid;
@@ -188,6 +200,21 @@
     gap: 10px;
     background: #f8fafc;
 }
+
+.lp01-items-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;}
+.lp01-item-card {min-width:0;background:white;border:1px solid #cbd5e1;border-radius:12px;padding:18px;}
+.lp01-item-card header {display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;}
+.lp01-item-card .lp01-stock {font-size:1.6rem;font-weight:800;color:#0369a1;margin:16px 0;}
+.lp01-stock small {font-size:.8rem;color:#475569;font-weight:500;}
+.lp01-item-card dl {display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px;font-size:.9rem;}
+.lp01-item-card dd {margin:0;overflow-wrap:anywhere;}
+.lp01-item-card dt {color:#64748b;}
+.lp01-item-card footer {display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid #e2e8f0;padding-top:12px;}
+.lp01-item-card footer p {flex-basis:100%;margin:0;}
+.lp01-item-card footer .btn {white-space:normal;min-height:44px;max-width:100%;}
+.modal-box-lp01 {max-height:90vh;overflow-y:auto;}
+.modal-body-lp01 input:not([type=radio]),.modal-body-lp01 select {box-sizing:border-box;width:100%;min-height:44px;}
+.modal-body-lp01 [hidden] {display:none!important;}
 </style>
 
 <div class="lp01-container">
@@ -275,87 +302,29 @@
 
     <!-- TAB 1: ACTIVE MATERIALS ON LP01 -->
     <div id="tabContentActive">
-        <div class="lp01-table-card">
-            <div class="table-responsive">
-                <table class="lp01-table">
-                    <thead>
-                        <tr>
-                            <th>Kategoria</th>
-                            <th>Nazwa materiału</th>
-                            <th>Numer SSCC / Partia</th>
-                            <th>Ilość na maszynie</th>
-                            <th>Kiedy trafiło na LP01</th>
-                            <th>Kto dostarczył</th>
-                            <th>Skąd pobrano</th>
-                            <th style="text-align: right;">Akcje</th>
-                        </tr>
-                    </thead>
-                    <tbody id="activeItemsTbody">
-                        {% for it in active_items %}
-                        <tr id="row-item-{{ it.id }}">
-                            <td>
-                                <span class="badge-pill {{ it.badge_class }}">
-                                    <span class="material-icons" style="font-size: 14px;">{{ it.icon }}</span>
-                                    {{ it.kategoria }}
-                                </span>
-                            </td>
-                            <td>
-                                <strong style="color: #0f172a; font-size: 1rem;">{{ it.nazwa }}</strong>
-                                <div style="font-size: 0.75rem; color: #64748b;">ID w bazie: #{{ it.id }}</div>
-                            </td>
-                            <td>
-                                {% if it.nr_palety %}
-                                    <code style="background: #f1f5f9; padding: 3px 6px; border-radius: 4px; font-weight: bold; color: #0369a1;">{{ it.nr_palety }}</code>
-                                {% else %}
-                                    <span class="text-muted">—</span>
-                                {% endif %}
-                                {% if it.nr_partii and it.nr_partii != '—' %}
-                                    <div style="font-size: 0.75rem; color: #64748b; margin-top: 2px;">Partia: {{ it.nr_partii }}</div>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <span style="font-size: 1.15rem; font-weight: 800; color: #0284c7;">
-                                    {{ it.stan_magazynowy|int if (it.stan_magazynowy % 1 == 0) else it.stan_magazynowy }}
-                                </span>
-                                <span style="font-size: 0.8rem; color: #64748b; font-weight: 600;">szt/kg</span>
-                            </td>
-                            <td>
-                                <div style="font-weight: 600; color: #1e293b;">
-                                    <span class="material-icons" style="font-size: 14px; vertical-align: middle; color: #0284c7;">schedule</span>
-                                    {{ it.dostarczono_at }}
-                                </div>
-                            </td>
-                            <td>
-                                <span class="badge-pill badge-secondary">
-                                    <span class="material-icons" style="font-size: 14px;">person</span>
-                                    {{ it.dostarczyl_user }}
-                                </span>
-                            </td>
-                            <td>
-                                <span style="font-weight: 600; color: #475569;">{{ it.lokalizacja_zrodlowa }}</span>
-                            </td>
-                            <td style="text-align: right; white-space: nowrap;">
-                                <button class="btn btn-sm btn-danger" onclick="openArchiveModal({{ it.id }}, '{{ it.nazwa|escape }}', {{ it.stan_magazynowy }}, '{{ it.typ }}', '{{ it.nr_palety or '' }}')" style="background: #ef4444; border-color: #ef4444;" title="Zarchiwizuj jako zużyte">
-                                    <span class="material-icons" style="font-size: 16px; vertical-align: middle;">archive</span> Zarchiwizuj / Zużyte
-                                </button>
-                                <button class="btn btn-sm btn-outline" onclick="openReturnModal({{ it.id }}, '{{ it.nazwa|escape }}', {{ it.stan_magazynowy }}, '{{ it.typ }}')" style="margin-left: 6px;" title="Zwróć materiał z maszyny z powrotem na regał">
-                                    <span class="material-icons" style="font-size: 16px; vertical-align: middle;">keyboard_return</span> Zwróć
-                                </button>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td colspan="8" style="text-align: center; padding: 40px; color: #94a3b8;">
-                                <span class="material-icons" style="font-size: 48px; color: #cbd5e1; display: block; margin-bottom: 8px;">inventory_2</span>
-                                Brak aktywnych materiałów na maszynie LP01.<br>
-                                Aby wydać materiał na maszynę, użyj skanera (skanuj kod materiału i lokalizację <strong>LP01</strong>) lub kliknij przycisk powyżej: <em>"Wydaj z magazynu na LP01"</em>.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+      <div class="lp01-items-grid" id="activeItemsTbody">
+        {% for it in active_items %}
+        <article class="lp01-item-card" id="row-item-{{ it.id }}">
+          <header><strong>{{ it.nazwa }}</strong><span class="badge-pill {{ it.badge_class }}">{{ it.kategoria }}</span></header>
+          <p class="lp01-stock">{{ it.stan_magazynowy|int if it.stan_magazynowy % 1 == 0 else it.stan_magazynowy }} {{ it.unit|default('szt.') }} <small>na {{ it.lokalizacja }}</small></p>
+          <dl><dt>SSCC rolki</dt><dd><code>{{ it.nr_palety or '—' }}</code></dd>
+            <dt>Partia</dt><dd>{{ it.nr_partii }}</dd>
+            <dt>Dostarczono</dt><dd>{{ it.dostarczono_at }} · {{ it.dostarczyl_user }}</dd>
+            <dt>Źródło</dt><dd>{{ it.lokalizacja_zrodlowa }}</dd></dl>
+          <footer>
+          {% if it.assigned_plan_id %}
+            <p>Przypisana do zlecenia #{{ it.assigned_plan_id }}. Najpierw rozlicz lub zwolnij rolkę.</p>
+            <a class="btn btn-primary" href="{{ url_for('production.agro_folio_rozliczenie', plan_id=it.assigned_plan_id) }}">Rozlicz folię w zleceniu</a>
+          {% elif it.is_blocked %}
+            <p>Materiał zablokowany — zwrot i zużycie są niedostępne.</p>
+          {% else %}
+            <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
+            <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie</button>
+          {% endif %}
+          </footer>
+        </article>
+        {% else %}<p>Brak materiałów na LP01. Wydaj materiał skanerem lub przyciskiem „Wydaj z magazynu na LP01”.</p>{% endfor %}
+      </div>
     </div>
 
     <!-- TAB 2: HISTORY & ARCHIVE -->
@@ -500,14 +469,14 @@
                 <select id="dispatchSelectMat" class="form-control" onchange="onDispatchSelectChange()" style="font-size: 0.95rem;">
                     <option value="">-- Wybierz materiał --</option>
                     {% for it in available_stock %}
-                    <option value="{{ it.id }}" 
-                            data-name="{{ it.nazwa }}" 
-                            data-qty="{{ it.stan_magazynowy }}" 
-                            data-loc="{{ it.lokalizacja }}" 
-                            data-sscc="{{ it.nr_palety or '' }}"
-                            data-type="Opakowanie">
-                        [{{ it.kategoria }}] {{ it.nazwa }} — {{ it.stan_magazynowy|int }} szt. (Lokalizacja: {{ it.lokalizacja }})
-                    </option>
+                    <optgroup label="{{ it.nazwa }} · {{ it.lokalizacja }} · SSCC {{ it.nr_palety }} · {{ it.stan_magazynowy|int }} szt. razem">
+                      {% for roll in it.subrolls|default([]) %}
+                      <option value="roll:{{ roll.id }}" data-source-id="{{ it.id }}" data-subroll-id="{{ roll.id }}" data-name="{{ it.nazwa }}" data-qty="{{ roll.ilosc_szt }}" data-loc="{{ it.lokalizacja }}" data-type="Opakowanie">{{ roll.kod_rolki }} · {{ roll.ilosc_szt }} szt.</option>
+                      {% endfor %}
+                      {% if it.unassigned_szt|default(it.stan_magazynowy)|int > 0 %}
+                      <option value="stock:{{ it.id }}" data-source-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.unassigned_szt|default(it.stan_magazynowy)|int }}" data-loc="{{ it.lokalizacja }}" data-type="Opakowanie">Wolna pula: {{ it.unassigned_szt|default(it.stan_magazynowy)|int }} szt.</option>
+                      {% endif %}
+                    </optgroup>
                     {% endfor %}
                 </select>
             </div>
@@ -520,7 +489,7 @@
 
             <div class="form-group mb-0">
                 <label class="form-label" style="font-weight: 600; color: #1e293b;">Ilość do wydania na maszynę LP01:</label>
-                <input type="number" step="any" min="0.01" id="dispatchQtyInput" class="form-control" placeholder="np. 500 lub 1">
+                <input type="number" step="1" min="1" id="dispatchQtyInput" class="form-control" placeholder="np. 500 lub 1">
                 <small class="text-muted" style="display: block; margin-top: 4px;">
                     Wydanie tej ilości natychmiast pomniejszy stan na regale magazynowym i przypisze materiał do stanowiska LP01.
                 </small>
@@ -557,7 +526,7 @@
         <div class="modal-head-lp01">
             <h4 style="margin: 0; font-size: 1.1rem; color: #0f172a; display: flex; align-items: center; gap: 8px;">
                 <span class="material-icons" style="color: #d97706;">keyboard_return</span>
-                Zwróć materiał z maszyny na regał magazynowy
+                Zwróć rolkę z LP01 do magazynu
             </h4>
             <button onclick="closeReturnModal()" style="border:none; background:none; font-size: 22px; cursor: pointer; color: #94a3b8;">&times;</button>
         </div>
@@ -571,12 +540,17 @@
             </div>
 
             <div class="form-group mb-15">
-                <label class="form-label" style="font-weight: 600; color: #1e293b;">Docelowa lokalizacja w magazynie (np. R090101, MOP01):</label>
-                <input type="text" id="retTargetLocInput" class="form-control" placeholder="Wpisz lub zeskanuj kod regału">
+                <label for="retTargetLocInput" class="form-label" style="font-weight: 600; color: #1e293b;"><span id="retTargetLabel">Paleta-matka — SSCC OPK</span></label>
+                <fieldset id="retTargetModes" style="margin:0 0 12px;padding:10px;border:1px solid #cbd5e1;"><legend>Sposób zwrotu</legend>
+                  <label><input type="radio" name="retTargetMode" value="mother" checked onchange="updateReturnTargetMode()"> Na paletę-matkę jako rolka</label><br>
+                  <label><input type="radio" name="retTargetMode" value="rack" onchange="updateReturnTargetMode()"> Na regał jako osobna rolka</label>
+                </fieldset>
+                <input type="text" id="retTargetLocInput" class="form-control" placeholder="Zapisana paleta źródłowa">
+                <p id="retTargetHint" style="font-size:13px;color:#475569;">Paleta-matka musi mieć tę samą folię, partię i daty. Powstanie nowy kod ROL dla zwracanej resztki.</p>
             </div>
 
             <div class="form-group mb-0">
-                <label class="form-label" style="font-weight: 600; color: #1e293b;">Ilość do zwrotu:</label>
+                <label for="retQtyInput" class="form-label" style="font-weight: 600; color: #1e293b;">Ilość do zwrotu:</label>
                 <input type="number" step="any" min="0.01" id="retQtyInput" class="form-control">
             </div>
         </div>
@@ -702,8 +676,12 @@ function onDispatchSelectChange() {
     const loc = opt.getAttribute('data-loc');
     document.getElementById('dispStockQty').textContent = qty;
     document.getElementById('dispSourceLoc').textContent = loc;
-    document.getElementById('dispatchQtyInput').value = '';
-    if (window.Lp01Film) window.Lp01Film.load('dispatch', opt.getAttribute('data-name') || opt.textContent.split(' (')[0].trim(), '{{ linia }}' === 'AGRO' && opt.getAttribute('data-type') === 'Opakowanie', sel.value);
+    const quantity = document.getElementById('dispatchQtyInput');
+    quantity.value = opt.dataset.subrollId ? qty : '';
+    quantity.readOnly = Boolean(opt.dataset.subrollId);
+    quantity.max = qty;
+    quantity.step = '1'; quantity.min = '1';
+    if (window.Lp01Film) window.Lp01Film.load('dispatch', opt.getAttribute('data-name') || opt.textContent.split(' (')[0].trim(), '{{ linia }}' === 'AGRO' && opt.getAttribute('data-type') === 'Opakowanie', opt.dataset.sourceId);
     infoBox.style.display = 'block';
 }
 
@@ -723,7 +701,7 @@ function submitDispatchToLp01() {
     }
     const btn = document.getElementById('dispConfirmBtn');
 
-    if (isNaN(qty) || qty <= 0 || (maxQty > 0 && qty > maxQty)) {
+    if (!Number.isInteger(qty) || qty <= 0 || (maxQty > 0 && qty > maxQty)) {
         alert(`Podaj poprawną ilość (maksymalnie ${maxQty})!`);
         return;
     }
@@ -732,12 +710,13 @@ function submitDispatchToLp01() {
     btn.innerHTML = '<span class="material-icons" style="font-size:16px;">hourglass_top</span> Wydawanie...';
 
     const film = window.Lp01Film ? window.Lp01Film.selection('dispatch') : null;
-    fetch(film ? '/api/lp01/film-roll' : '/api/lp01/dispatch', {
+    fetch(film || opt.dataset.subrollId ? '/api/lp01/film-roll' : '/api/lp01/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             ...(film || {}),
-            id: sel.value,
+            id: opt.dataset.sourceId,
+            subroll_id: opt.dataset.subrollId || undefined,
             type: type,
             amount: qty,
             linia: '{{ linia }}'
@@ -762,14 +741,34 @@ function submitDispatchToLp01() {
 }
 
 // ── RETURN MODAL ──────────────────────────────────────────────────────────────
-function openReturnModal(id, name, maxQty, type) {
+function openReturnModal(id, name, maxQty, type, motherSscc) {
+    document.getElementById('retTargetLocInput').dataset.mother = motherSscc || '';
     document.getElementById('retItemId').value = id;
     document.getElementById('retItemType').value = type || 'Opakowanie';
     document.getElementById('retItemName').textContent = name;
-    document.getElementById('retAvailableQty').textContent = maxQty + ' szt/kg';
+    document.getElementById('retAvailableQty').textContent = maxQty + (type === 'Surowiec' ? ' kg' : ' szt.');
+    document.getElementById('retQtyInput').max = maxQty;
+    document.getElementById('retQtyInput').step = type === 'Surowiec' ? 'any' : '1';
+    document.getElementById('retQtyInput').min = type === 'Surowiec' ? '0.01' : '1';
+    const motherRadio = document.querySelector('[name=retTargetMode][value=mother]');
+    motherRadio.disabled = !motherSscc;
+    document.querySelector('[name=retTargetMode][value=' + (motherSscc ? 'mother' : 'rack') + ']').checked = true;
+    updateReturnTargetMode();
     document.getElementById('retQtyInput').value = maxQty;
-    document.getElementById('retTargetLocInput').value = '';
     document.getElementById('returnModalBackdrop').style.display = 'flex';
+}
+
+function updateReturnTargetMode() {
+    const packaging = document.getElementById('retItemType').value === 'Opakowanie';
+    const mother = packaging && document.querySelector('[name=retTargetMode]:checked').value === 'mother';
+    document.getElementById('retTargetModes').hidden = !packaging;
+    const field = document.getElementById('retTargetLocInput');
+    field.readOnly = mother;
+    field.value = mother ? field.dataset.mother || '' : '';
+    field.placeholder = mother ? 'Zeskanuj SSCC OPK palety-matki' : 'Zeskanuj kod regału, np. MOP01';
+    field.removeAttribute('list');
+    document.getElementById('retTargetLabel').textContent = mother ? 'SSCC palety-matki' : 'Docelowy regał magazynowy';
+    document.getElementById('retTargetHint').textContent = mother ? 'To zapisana paleta źródłowa tej rolki. Nie można jej zmienić. Resztka otrzyma kod ROL na tej samej palecie.' : (packaging && !field.dataset.mother ? 'Brak potwierdzonej palety-matki w historii. Dozwolony jest zwrot na regał jako osobna rolka.' : 'Rolka zachowa własny SSCC. Zmieni się jej lokalizacja; powiązanie z paletą źródłową pozostaje.');
 }
 
 function closeReturnModal() {
@@ -784,14 +783,19 @@ function submitReturnFromLp01() {
     const btn = document.getElementById('retConfirmBtn');
 
     if (!loc) {
-        alert('Podaj docelową lokalizację magazynową (regał)!');
+        alert('Podaj paletę-matkę lub regał zgodnie z wybranym sposobem zwrotu.');
         return;
     }
-    if (isNaN(qty) || qty <= 0) {
+    if (!Number.isFinite(qty) || qty <= 0 || qty > Number(document.getElementById('retQtyInput').max) || (type === 'Opakowanie' && !Number.isInteger(qty))) {
         alert('Podaj prawidłową ilość do zwrotu!');
         return;
     }
 
+    const onMother = type === 'Opakowanie' && document.querySelector('[name=retTargetMode]:checked').value === 'mother';
+    if (onMother !== loc.toUpperCase().startsWith('OPK')) {
+        alert(onMother ? 'Zeskanuj SSCC palety-matki zaczynające się od OPK.' : 'Dla osobnej rolki podaj kod regału, a nie SSCC palety.');
+        return;
+    }
     btn.disabled = true;
     btn.innerHTML = '<span class="material-icons" style="font-size:16px;">hourglass_top</span> Zwracanie...';
 

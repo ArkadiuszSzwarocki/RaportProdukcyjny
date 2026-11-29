@@ -11,7 +11,7 @@
  * - legacy caches that were not user-scoped are removed on activation.
  */
 
-const STATIC_CACHE_NAME = 'rp-pwa-static-v7';
+const STATIC_CACHE_NAME = 'rp-pwa-static-v8';
 const PAGE_CACHE_PREFIX = 'rp-pwa-pages-v2-user-';
 const META_CACHE_NAME = 'rp-pwa-meta-v2';
 const ACTIVE_USER_META_URL = '/__rp_offline_meta__/active-user';

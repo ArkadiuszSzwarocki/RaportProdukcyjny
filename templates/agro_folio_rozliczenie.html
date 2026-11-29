@@ -1,7 +1,7 @@
 {% extends 'layout.html' %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/agro_folio.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/agro_folio.css', v='20261128_confirmed_swap') }}">
 {% endblock %}
 
 {% block content %}
@@ -35,9 +35,17 @@
 
     
     {% include 'agro/components/_folio_summary.html' %}
-    {% include 'agro/components/_folio_add_form.html' %}
+    <div class="folio-auto-status" role="status" data-auto-roll-status>
+      <span class="material-icons">autorenew</span>
+      <div><strong>Wymiana potwierdzana przez operatora</strong><p>Przygotowana rolka czeka na potwierdzenie założenia. Potwierdzenie pustej poprzedniej rolki rozliczy zużycie z licznika oraz korektę jej ilości na plus lub minus. Przy wcześniejszym zdjęciu wybierz wymianę z pozostałością.</p><p data-auto-roll-message></p></div>
+    </div>
+    <h2 class="section-title">Rolki przypisane do zlecenia</h2>
+    <div class="folio-rolls-grid">
     {% include 'agro/components/_folio_active_rolls.html' %}
+    </div>
+    {% include 'agro/components/_folio_add_form.html' %}
     {% include 'agro/components/_folio_history_table.html' %}
+    {% include 'agro/components/_test_counter.html' %}
     {% endif %}{# end if active_plan #}
     <!-- Custom Modal for Roll Close -->
     <div id="folio-confirm-modal" class="custom-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 9999; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box;">
@@ -51,7 +59,7 @@
             </div>
             <div style="padding: 16px 24px; border-top: 1px solid #f1f5f9; display: flex; justify-content: flex-end; gap: 12px; background: #f8fafc;">
                 <button type="button" onclick="window.closeFolioConfirmModal()" class="btn-action btn-outline-secondary" style="padding: 8px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; color: #475569;">Anuluj</button>
-                <button type="button" id="folio-confirm-ok-btn" class="btn-action btn-success" style="padding: 8px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; background: #27ae60; color: #fff; border: none;">ZAMKNIJ ROLKĘ</button>
+                <button type="button" id="folio-confirm-ok-btn" class="btn-action btn-success" style="padding: 8px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; background: #27ae60; color: #fff; border: none;">POTWIERDŹ</button>
             </div>
         </div>
     </div>
@@ -60,6 +68,8 @@
 {% endblock %}
 
 {% block footer_scripts %}
+<script src="{{ url_for('static', filename='js/folio_settlement.js') }}"></script>
+<script src="{{ url_for('static', filename='js/folio_forms.js', v='20261128_confirmed_swap') }}"></script>
 <script>
 (function () {
     'use strict';
@@ -123,17 +133,53 @@
         fetch('/agro/folio/api/live_status?plan_id=' + planId)
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
-                if (!data || !data.active_rolls) return;
+                if (!data || !data.active_rolls) {
+                    document.dispatchEvent(new CustomEvent('folio-counter-availability',{detail:false}));
+                    return;
+                }
+                document.dispatchEvent(new CustomEvent('folio-counter-availability',{detail:
+                    data.current_counter !== null && data.current_counter !== undefined &&
+                    !data.active_rolls.some(function(roll) {return !roll.is_prepared && !roll.telemetry_available;})}));
+                var currentState = Array.from(document.querySelectorAll('[data-roll-state]')).map(function(card) {return card.dataset.rollState;}).sort().join('|');
+                var nextState = data.active_rolls.map(function(roll) {return roll.link_id + ':' + (roll.is_prepared ? 'prepared' : 'active');}).sort().join('|');
+                if (currentState !== nextState) { window.location.reload(); return; }
+                var waiting = data.active_rolls.find(function(roll) {return !roll.is_prepared && roll.telemetry_available && roll.live_zuzyte >= roll.stan_poczatkowy;});
+                var autoMessage = document.querySelector('[data-auto-roll-message]');
+                if (autoMessage && !waiting) autoMessage.textContent = '';
+                document.dispatchEvent(new CustomEvent('folio-counter-reading',{detail:data.current_counter}));
+                if (autoMessage && waiting) autoMessage.textContent = 'Przekroczono deklarację rolki. Nie zmieniamy jej automatycznie. Potwierdź fizyczne założenie następnej; różnica: ' + waiting.counter_excess + ' szt.';
                 data.active_rolls.forEach(function (roll) {
                     var lid = roll.link_id;
+                    var card = document.getElementById('roll-card-' + lid);
+                    if (card) {
+                        var reservation = card.querySelector('[data-foil-reservation]');
+                        if (reservation) {
+                            reservation.hidden = !roll.telemetry_available;
+                            reservation.querySelector('[data-reserved-value]').textContent = roll.reserved_szt || 0;
+                            reservation.querySelector('[data-available-value]').textContent = roll.available_remaining_szt;
+                        }
+                        var settlement = card.querySelector('[data-foil-settlement]');
+                        if (settlement) {
+                            settlement.dataset.used = roll.live_zuzyte;
+                            settlement.dataset.fresh = roll.telemetry_available ? '1' : '0';
+                            settlement.dispatchEvent(new Event('folio-count-changed'));
+                        }
+                    }
+                    var warning = document.querySelector('#roll-card-' + lid + ' [data-telemetry-warning]');
+                    if (warning) warning.hidden = !!roll.telemetry_available;
+                    var excess = document.querySelector('#roll-card-' + lid + ' [data-counter-excess]');
+                    if (excess) {
+                        excess.hidden = !roll.telemetry_available || !roll.counter_excess;
+                        excess.querySelector('[data-counter-excess-value]').textContent = roll.counter_excess || 0;
+                    }
                     var elUsed = document.getElementById('live-used-' + lid);
                     var elLeft = document.getElementById('live-left-' + lid);
                     var elStop = document.getElementById('live-stop-' + lid);
                     var elCalcUsed = document.getElementById('calc-used-' + lid);
 
-                    if (elUsed)    elUsed.textContent = roll.live_zuzyte;
+                    if (elUsed) elUsed.textContent = roll.telemetry_available || roll.is_prepared ? roll.live_zuzyte : '—';
                     if (elStop)    elStop.textContent = roll.current_counter;
-                    if (elLeft)    elLeft.textContent = Math.max(Math.round(roll.szacowane_pozostalo), 0);
+                    if (elLeft) elLeft.textContent = roll.telemetry_available || roll.is_prepared ? Math.max(Math.round(roll.szacowane_pozostalo), 0) : '—';
                     if (elCalcUsed) elCalcUsed.textContent = roll.live_zuzyte + ' szt.';
 
                     // Re-run calc if operator already typed a value
@@ -143,10 +189,17 @@
                     }
                 });
             })
-            .catch(function () { /* ignore network errors */ });
+            .catch(function () {
+                document.dispatchEvent(new CustomEvent('folio-counter-availability',{detail:false}));
+                document.querySelectorAll('[data-foil-settlement]').forEach(function(form) {
+                    form.dataset.fresh='0';
+                    form.dispatchEvent(new Event('folio-count-changed'));
+                });
+            });
     }
 
     if (planId) {
+        document.addEventListener('test-counter-updated', pollLiveStatus);
         pollLiveStatus();
         setInterval(pollLiveStatus, 15000);
     }

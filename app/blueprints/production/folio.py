@@ -88,52 +88,12 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
                 history = FolioService.get_plan_folio_history(plan_id)
                 summary = FolioService.get_plan_folio_summary(plan_id)
 
-                # Włącz zużycie na żywo dla aktywnych rolek do podsumowania (top card) i historii
-                for roll in active_rolls:
-                    live_zuzyte = roll.get('live_zuzyte', 0)
-                    summary['suma_zuzyto'] += live_zuzyte
-                    if roll.get('is_prepared'):
-                        continue
-
-                    # Filtrujemy zdarzenia WSADZENIE dla tego aktywnego linku
-                    wsadzenia = [h for h in history if h.get('typ_zdarzenia') == 'WSADZENIE' and h.get('link_id') == roll.get('link_id')]
-                    # Upewniamy się, że są posortowane rosnąco po czasie
-                    wsadzenia.sort(key=lambda x: x.get('created_at', ''))
-
-                    for i in range(len(wsadzenia)):
-                        h = wsadzenia[i]
-                        start = int(h.get('licznik_start') or 0)
-
-                        # Jeśli to nie jest ostatnie wsadzenie, stopem jest start następnego wsadzenia
-                        if i < len(wsadzenia) - 1:
-                            stop = int(wsadzenia[i+1].get('licznik_start') or 0)
-                        else:
-                            # Ostatnie wsadzenie kończy się na bieżącym liczniku
-                            stop = roll.get('current_counter', start)
-
-                        # Zabezpieczenie przed ujemnym zużyciem
-                        if stop < start:
-                            stop = start
-
-                        zuzyte_segment = stop - start
-                        h['licznik_stop'] = stop
-                        h['zuzyte_worki'] = zuzyte_segment
-                        h['stan_po'] = max(float(h.get('stan_przed') or 0) - zuzyte_segment, 0)
-                        h['pozostalo_na_rolce'] = h['stan_po']
-
                 # Produced pallets and expected bag count for this order
                 prod_bags = FolioQueries.get_plan_produced_bags(cursor, plan_id)
                 palety_count = prod_bags['palety_count']
                 palety_kg = prod_bags['palety_kg']
                 bag_kg = prod_bags['bag_kg']
                 worki_z_palet = prod_bags['expected_bags']
-
-                # Obliczamy na żywo brakujące "zepsute worki"
-                # (to co maszyna wybiła na liczniku MINUS to co faktycznie jest na paletach)
-                defective_bags = max(summary['suma_zuzyto'] - worki_z_palet, 0)
-
-                # Straty całkowite to: Straty folii (z bazy z zamkniętych rolek) + uszkodzone worki na żywo
-                summary['suma_strat'] += defective_bags
 
             # Available LP01 leftover rolls + warehouse stock matching the order's required film
             required_name = None
@@ -170,12 +130,8 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
     def agro_folio_close_roll():
         """Zamknięcie rolki przez operatora."""
         link_id = request.form.get('link_id', type=int)
-        pozostalo_szt = request.form.get('pozostalo_szt', 0)
+        pozostalo_szt = request.form.get('pozostalo_szt')
         data_planu = request.form.get('data_planu', str(date.today()))
-
-        # New custom counters
-        licznik_start_input = request.form.get('licznik_start')
-        licznik_stop_input = request.form.get('licznik_stop')
 
         if not link_id:
             flash('❌ Błąd: brak identyfikatora rolki.', 'danger')
@@ -184,24 +140,24 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
         try:
             pozostalo_szt = float(str(pozostalo_szt).replace(',', '.'))
         except (ValueError, TypeError):
-            pozostalo_szt = 0.0
+            flash('❌ Podaj poprawną pozostałość na rolce, również gdy wynosi 0.', 'danger')
+            return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu, plan_id=request.form.get('plan_id', type=int)))
 
-        custom_licznik_start = None
-        custom_licznik_stop = None
-        try:
-            if licznik_start_input is not None:
-                custom_licznik_start = int(licznik_start_input)
-            if licznik_stop_input is not None:
-                custom_licznik_stop = int(licznik_stop_input)
-        except ValueError:
-            pass
-
+        counter_error_reason = None
+        if request.form.get('confirm_counter_error') == '1':
+            if str(session.get('rola', '')).strip().lower() not in ('lider', 'admin', 'zarzad', 'masteradmin'):
+                flash('Potwierdzenie błędu licznika wymaga lidera lub administratora.', 'danger')
+                return redirect(url_for('production.agro_folio_rozliczenie', plan_id=request.form.get('plan_id', type=int)))
+            counter_error_reason = str(request.form.get('counter_error_reason') or '').strip()
+            if len(counter_error_reason) < 10 or len(counter_error_reason) > 500:
+                flash('Podaj uzasadnienie błędu licznika: od 10 do 500 znaków.', 'danger')
+                return redirect(url_for('production.agro_folio_rozliczenie', plan_id=request.form.get('plan_id', type=int)))
         ok, err = FolioService.close_roll(
             link_id=link_id,
             pozostalo_szt=pozostalo_szt,
             user_login=session.get('login', 'System'),
-            custom_licznik_start=custom_licznik_start,
-            custom_licznik_stop=custom_licznik_stop
+            counter_error_reason=counter_error_reason,
+            # Counter boundaries may only be changed by an atomic roll replacement.
         )
 
         source = request.form.get('source')
@@ -228,6 +184,14 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
         """Podpięcie nowej rolki z magazynu do zlecenia."""
         plan_id = request.form.get('plan_id', type=int)
         opakowanie_id = request.form.get('opakowanie_id', type=int)
+        source_kind, _, source_id = str(request.form.get('withdrawal_source') or '').partition(':')
+        subroll_id = None
+        if source_kind in ('stock', 'roll') and source_id.isdigit():
+            if source_kind == 'roll':
+                subroll_id = int(source_id)
+                opakowanie_id = subroll_id  # Validated and resolved by the dispatch service.
+            else:
+                opakowanie_id = int(source_id)
         data_planu = request.form.get('data_planu', str(date.today()))
         ilosc_pobrana = request.form.get('ilosc_pobrana', type=float)
 
@@ -239,10 +203,24 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
             flash('❌ Błąd: Podaj ilość do pobrania na maszynę.', 'danger')
             return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu))
 
-        from app.services.folio_assignment_service import FolioAssignmentService
-        ok, err = FolioAssignmentService.assign(opakowanie_id, plan_id, ilosc_pobrana,
-            session.get('login', 'System'), role=request.form.get('roll_role','auto'),
-            previous_remaining=request.form.get('previous_remaining'))
+        if subroll_id:
+            from app.dto.packaging_subroll_dto import SubrollDispatchCommand
+            from app.services.scanner.packaging_subroll_commands import PackagingSubrollCommands
+            ok, err, _ = PackagingSubrollCommands.dispatch_subroll_to_lp01(SubrollDispatchCommand(
+                subroll_id=subroll_id, plan_id=plan_id, user_login=session.get('login', 'System'),
+                roll_role=request.form.get('roll_role', 'prepared'),
+                previous_remaining=request.form.get('previous_remaining'),
+                replacement_at=request.form.get('replacement_at'),
+                replacement_reason=request.form.get('replacement_reason'),
+                recovery_reason=request.form.get('recovery_reason')))
+        else:
+            from app.services.folio_assignment_service import FolioAssignmentService
+            ok, err = FolioAssignmentService.assign(opakowanie_id, plan_id, ilosc_pobrana,
+                session.get('login', 'System'), role=request.form.get('roll_role', 'prepared'),
+                previous_remaining=request.form.get('previous_remaining'),
+                replacement_at=request.form.get('replacement_at'),
+                replacement_reason=request.form.get('replacement_reason'),
+                recovery_reason=request.form.get('recovery_reason'))
 
         if ok:
             flash(err if request.form.get('roll_role') == 'replace' else f'✅ Nowa rolka ({ilosc_pobrana} szt.) została dodana na maszynę.', 'success')
@@ -250,6 +228,15 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
             flash(f'❌ Błąd dodawania rolki: {err}', 'danger')
 
         return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu, plan_id=plan_id))
+
+    @production_bp.route('/agro/folio/explanation', methods=['POST'])
+    @login_required
+    @roles_required('lider', 'admin', 'zarzad')
+    def agro_folio_explanation():
+        ok, message = FolioService.add_settlement_explanation(
+            request.form.get('rozliczenie_id',type=int),session.get('login','System'),request.form.get('reason'))
+        flash(message,'success' if ok else 'danger')
+        return redirect(url_for('production.agro_folio_rozliczenie',plan_id=request.form.get('plan_id',type=int)))
 
     @production_bp.route('/agro/folio/undo_close_roll', methods=['POST'])
     @login_required
@@ -315,7 +302,8 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
         link_id = request.form.get('link_id', type=int)
         close_link_id = request.form.get('close_link_id', type=int)
         ok, message = FolioAssignmentService.activate(link_id, session.get('login','System'), close_link_id,
-            request.form.get('pozostalo_szt'))
+            request.form.get('pozostalo_szt'), replacement_at=request.form.get('replacement_at'),
+            replacement_reason=request.form.get('replacement_reason'))
         flash(message, 'success' if ok else 'danger')
         return redirect(url_for('production.agro_folio_rozliczenie',
             plan_id=request.form.get('plan_id',type=int), data=request.form.get('data_planu')))

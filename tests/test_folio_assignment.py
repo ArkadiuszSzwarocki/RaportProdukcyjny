@@ -6,6 +6,13 @@ from app.services.folio_assignment_service import FolioAssignmentService
 from app.services.folio_service import FolioService
 
 
+@pytest.fixture(autouse=True)
+def no_external_quality_holds():
+    # Assignment fixtures model stock and orders; quality hold behavior is tested separately.
+    with patch('app.services.magazyn_dostawy.commands.pallet_lock_manager.PalletLockManager.has_protected_block', return_value=False), patch('app.repositories.packaging_subroll_repository.PackagingSubrollRepository.require_transactional_storage'):
+        yield
+
+
 def assignment_connection(status='w toku', slots=None, stock=2307):
     conn = MagicMock()
     cursor = conn.cursor.return_value
@@ -49,16 +56,35 @@ def test_third_roll_rejected_before_stock_changes():
     conn,cur=assignment_connection(slots=[{'id':1,'licznik_start':100},{'id':2,'licznik_start':None}])
     with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
         assert not FolioAssignmentService.assign(1,322,700,'operator')[0]
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)
     conn.rollback.assert_called_once()
     conn.commit.assert_not_called()
+
+
+def test_late_withdrawal_starts_new_roll_at_actual_exchange_not_registration():
+    conn, cur = assignment_connection(slots=[{'id':68,'licznik_start':0}])
+    with patch('app.services.folio_assignment_service.get_db_connection', return_value=conn), patch(
+            'app.services.folio_service._get_mqtt_counter', return_value=500), patch.object(
+            FolioService, 'close_roll', return_value=(True,None)) as close, patch(
+            'app.utils.pallet_id.generate_pallet_id', return_value='NEW-ROLL'):
+        ok, error = FolioAssignmentService.assign(1,322,450,'operator',role='replace',
+            previous_remaining=0,replacement_at=455,replacement_reason='Wymieniono bez rejestracji')
+    assert ok, error
+    assert close.call_args.kwargs['custom_licznik_stop'] == 455
+    link = next(call.args[1] for call in cur.execute.call_args_list
+                if call.args[0].startswith('INSERT INTO agro_plan_opakowania'))
+    assert link == (322,999,450.0,455)
+    stock = next(call.args[1] for call in cur.execute.call_args_list
+                 if call.args[0].startswith('UPDATE magazyn_opakowania'))
+    assert stock == (1857.0,1)
+    conn.commit.assert_called_once()
 
 
 def test_insufficient_stock_rejected():
     conn,cur=assignment_connection(stock=600)
     with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
         assert not FolioAssignmentService.assign(1,322,700,'operator')[0]
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)
 
 
 def test_failure_after_stock_update_rolls_back_everything():
@@ -100,12 +126,23 @@ def test_roll_swap_uses_one_transaction_and_no_stock_withdrawal(close_ok):
 
 
 def test_retry_request_is_idempotent():
-    conn=MagicMock(); cur=conn.cursor.return_value
-    cur.fetchone.side_effect=[{'status':'w toku'}, {'id':99}]
-    with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
-        assert FolioAssignmentService.assign(1,322,700,'operator',request_key='da3c59b8-bcde-4afb-a540-4abbda0389c4')[0]
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
-    conn.commit.assert_not_called()
+    key='da3c59b8-bcde-4afb-a540-4abbda0389c4'
+    conn,cur=assignment_connection()
+    with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn), patch(
+            'app.services.folio_assignment_service.FolioLedgerWriter.find_request',return_value=None), patch(
+            'app.utils.pallet_id.generate_pallet_id',return_value='CHILD'):
+        assert FolioAssignmentService.assign(1,322,700,'operator',request_key=key)[0]
+    original=next(call.args[1] for call in cur.execute.call_args_list if 'POBRANIE_NA_MASZYNE' in call.args[0])
+    replay=MagicMock(); replay_cur=replay.cursor.return_value
+    replay_cur.fetchone.return_value={'status':'w toku'}
+    with patch('app.services.folio_assignment_service.get_db_connection',return_value=replay), patch(
+            'app.services.folio_assignment_service.FolioLedgerWriter.find_request',return_value={
+                'surowiec_id':999,'metadata':json.loads(original[-1])}):
+        assert FolioAssignmentService.assign(1,322,700,'operator',request_key=key)[0]
+        assert not FolioAssignmentService.assign(1,322,701,'operator',request_key=key)[0]
+        assert not FolioAssignmentService.assign(1,323,700,'operator',request_key=key)[0]
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in replay_cur.execute.call_args_list)
+    replay.commit.assert_not_called()
 
 
 @pytest.mark.parametrize('state,slots', [('zaplanowane', []), ('w toku', [{'id':9,'licznik_start':100}])])
@@ -113,7 +150,7 @@ def test_cannot_install_second_used_roll_or_install_on_planned_order(state, slot
     conn,cur=assignment_connection(state,slots)
     with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
         assert not FolioAssignmentService.assign(1,322,700,'operator','active')[0]
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)
 
 
 def test_incompatible_film_rejected_without_withdrawal():
@@ -122,7 +159,7 @@ def test_incompatible_film_rejected_without_withdrawal():
         {'id':1,'nazwa':'Wrong film','stan_magazynowy':2307,'nr_palety':'SOURCE'},None,{'nazwa':'Required film'}]
     with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
         assert not FolioAssignmentService.assign(1,322,700,'operator')[0]
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)
 
 
 def test_unused_prepared_roll_closes_without_consumption_or_loss():
@@ -176,7 +213,7 @@ def test_new_roll_replacement_closes_previous_within_same_transaction(close_ok):
     else:
         assert events==[]
         conn.rollback.assert_called_once()
-        assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+        assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)
 
 
 @pytest.mark.parametrize('remaining',[None,'',-1,'nan','inf',0.5])
@@ -185,4 +222,4 @@ def test_replacement_requires_valid_previous_roll_remaining(remaining):
     with patch('app.services.folio_assignment_service.get_db_connection',return_value=conn):
         assert not FolioAssignmentService.assign(1,322,700,'operator',role='replace',previous_remaining=remaining)[0]
     conn.commit.assert_not_called()
-    assert all(call.args[0].startswith('SELECT') for call in cur.execute.call_args_list)
+    assert all(call.args[0].lstrip().startswith('SELECT') for call in cur.execute.call_args_list)

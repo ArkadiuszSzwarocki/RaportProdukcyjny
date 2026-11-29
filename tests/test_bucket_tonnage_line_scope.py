@@ -1,5 +1,5 @@
 # cspell:words calkowita CURDATE lastrowid
-"""A shared bucket table must not mix PSD and AGRO plan identifiers."""
+"""Bucket ingredients are included in batch weight on both production lines."""
 import uuid
 
 import pytest
@@ -7,7 +7,7 @@ import pytest
 
 @pytest.mark.require_db
 @pytest.mark.parametrize('line', ['PSD', 'AGRO'])
-def test_cancel_addition_counts_only_buckets_from_the_same_line(line):
+def test_cancel_addition_does_not_count_bucket_weight(line):
     from app.core.database import DB_CONFIG
     from app.db import get_db_connection, get_table_name
     from app.repositories.production_repository import cancel_confirmed_dosypka
@@ -43,7 +43,7 @@ def test_cancel_addition_counts_only_buckets_from_the_same_line(line):
         assert ok, message
         assert returned_id == plan_id
         cursor.execute(f'SELECT tonaz_rzeczywisty FROM {plan_table} WHERE id=%s', (plan_id,))
-        assert float(cursor.fetchone()[0]) == 10
+        assert float(cursor.fetchone()[0]) == 0
     finally:
         for bucket_id in buckets:
             cursor.execute('DELETE FROM wiaderka_maluchy WHERE id=%s', (bucket_id,))

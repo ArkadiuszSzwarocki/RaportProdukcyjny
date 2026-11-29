@@ -264,6 +264,11 @@ class PalletQueryController:
                         float(row.get('amount') or 0),
                     )
                     details.update(sub_summary)
+                    from app.services.film_quantity import conversion_weights, tape_weight_fields
+                    weights = conversion_weights(cur)
+                    details.update(tape_weight_fields(details.get('productName'),row.get('amount') or 0,weights))
+                    for subroll in details.get('subrolls',[]):
+                        subroll.update(tape_weight_fields(details.get('productName'),subroll['ilosc_szt'],weights))
                 except Exception:
                     pass
             return jsonify({'success': True, 'pallet': details})

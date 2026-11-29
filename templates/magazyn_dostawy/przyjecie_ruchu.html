@@ -131,7 +131,7 @@
         {% for item in dostawa.items_parsed %}
         {% set idx = loop.index0 %}
         {% set qty = item.get('netWeight') if item.get('netWeight') else (item.get('amount') if item.get('amount') else (item.get('quantity') if item.get('quantity') else item.get('unitsPerPallet'))) %}
-        {% set qty_unit = 'szt' if item.get('packageForm') == 'packaging' else 'kg' %}
+        {% set qty_unit = 'szt' if item.get('packageForm') == 'packaging' or item.get('unit') == 'szt' or item.get('type') == 'opakowanie' else 'kg' %}
         {% set dprod = item.get('data_produkcji')[:10] if item.get('data_produkcji') and item.get('data_produkcji') is string else (item.get('data_produkcji').strftime('%Y-%m-%d') if item.get('data_produkcji') else '') %}
         {% set dexp = item.get('data_przydatnosci')[:10] if item.get('data_przydatnosci') and item.get('data_przydatnosci') is string else (item.get('data_przydatnosci').strftime('%Y-%m-%d') if item.get('data_przydatnosci') else '') %}
         {% set pallet_status = item.get('pallet_status') or ('STORED' if item.get('putaway_confirmed_at') else ('PUTAWAY_PENDING' if item.get('putaway_suggested_location') else ('IN_RECEPTION_ZONE' if item.get('nr_palety') else 'AWAITING_LABEL'))) %}

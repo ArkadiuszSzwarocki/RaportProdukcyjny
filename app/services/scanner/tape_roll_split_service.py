@@ -185,7 +185,7 @@ class TapeRollSplitService:
         if source_qty_int <= 0:
             return 0, ({'success': False, 'error': 'Paleta ma zerowy stan magazynowy.'}, 400)
 
-        existing = PackagingSubrollRepository.list_active_by_parent(cur, int(pal['id']))
+        existing = PackagingSubrollRepository.list_active_by_parent(cur, int(pal['id']), for_update=True)
         already_assigned = sum(int(r.get('ilosc_szt') or 0) for r in existing)
         available_pool = max(source_qty_int - already_assigned, 0)
         if total_szt > available_pool:
@@ -249,7 +249,7 @@ class TapeRollSplitService:
         conn = app_db.get_db_connection()
         try:
             cur = conn.cursor(dictionary=True)
-            PackagingSubrollRepository.ensure_table(cur)
+            PackagingSubrollRepository.require_transactional_storage(cur)
             pal = TapeRollSplitService._fetch_locked_pallet(cur, command)
             remaining_szt, err_resp = TapeRollSplitService._validate_split_pool(cur, pal, total_szt)
             if err_resp or not pal:

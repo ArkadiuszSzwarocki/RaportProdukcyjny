@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>{% if test_instance or local_instance %}LOKALNIE — {% endif %}{{ _('system_produkcyjny') }}</title>
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
@@ -36,6 +36,7 @@
     <script src="{{ url_for('static', filename='js/print_bridge_browser_guard.js') }}?v={{ static_version }}"></script>
     <script src="{{ url_for('static', filename='js/common/print-toast.js') }}?v={{ static_version }}"></script>
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pwa_safe_area.css') }}?v=20261129_1">
 </head>
 
 {% set role = (session.get('rola') or '').lower().replace(' ', '').replace('_', '').replace('-', '').strip() %}

@@ -302,6 +302,17 @@ class PalletLabelController:
         finally:
             conn.close()
 
+        weight_kg = None
+        if is_pkg:
+            from app.services.film_quantity import conversion_weights, tape_weight_fields
+            weight_kg = tape_weight_fields(product_name,qty_display,conversion_weights()).get('weight_kg')
+        weight_label_zpl = ''
+        qty_font = '100,100'
+        if weight_kg is not None:
+            qty_font = '48,36'
+            weight_text = format(weight_kg,'.3f').rstrip('0').rstrip('.')
+            weight_label_zpl = f'^FO430,1150^A0N,34,28^FD{weight_text} kg^FS'
+
         qr_details_safe = json.dumps(qr_details, ensure_ascii=False).replace('^', '').replace('~', '')
 
         partia_line = f"^FO40,900^A0N,45,45^FDNR PARTII: {nr_partii}^FS" if nr_partii and nr_partii != '---' else ""
@@ -322,7 +333,8 @@ class PalletLabelController:
 {przydatnosc_line}
 {plomba_line}
 ^FO40,1050^A0N,70,70^FD{qty_header}^FS
-^FO40,1150^A0N,100,100^FD{qty_display:.2f} {unit_str}^FS
+^FO40,1140^A0N,{qty_font}^FD{qty_display:.2f} {unit_str}^FS
+{weight_label_zpl}
 ^FO583,975^BQN,2,3^FDQA,{qr_details_safe}^FS
 ^PQ1
 ^XZ"""
@@ -335,6 +347,7 @@ class PalletLabelController:
             data_produkcji=data_produkcji,
             data_przydatnosci=data_przydatnosci,
             qty=qty_display,
+            weight_kg=weight_kg,
             typ_label=typ_label,
             is_surowiec=is_surowiec,
             is_pkg=is_pkg,

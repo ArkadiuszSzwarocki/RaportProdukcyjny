@@ -5,6 +5,7 @@ from app.decorators import _normalize_role
 # Deliberate operator actions only. Polling, lookups and automatic acknowledgements
 # must never become configurable function restrictions.
 OPERATOR_ACTIONS = {
+    'production.agro_folio_explanation': 'Wyjaśnienie rozliczenia folii',
     'warehouse_v2.api_dispatch_vehicle': 'Wydanie palet na samochód',
     'maluchy.api_delete_bucket': 'Usunięcie niezużytego wiadra',
     'production.start_zlecenie': 'Rozpoczęcie zlecenia',
@@ -20,7 +21,6 @@ OPERATOR_ACTIONS = {
     'production.agro_folio_undo_close_roll': 'Cofnięcie rozliczenia folii',
     'production.agro_folio_edit_active_roll': 'Edycja rolki folii',
     'production.agro_mix_rozliczenie_add': 'Rozliczenie mieszanki',
-    'production.agro_workowanie_rozliczenie_add': 'Rozliczenie workowania',
     'production.agro_mix_consume': 'Zużycie mieszanki',
     'production.api_workowanie_bigbag_add': 'Dodanie big baga do workowania',
     'production.api_workowanie_bigbag_remove': 'Usunięcie big baga z workowania',

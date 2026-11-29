@@ -92,8 +92,10 @@ class FolioQueries:
             else (row[0] if row else None)
         )
         last_stop = int(last_stop_raw or 0)
-        if 0 < last_stop <= live_counter:
+        if last_stop_raw is not None and int(plan_start_counter or 0) <= last_stop <= live_counter:
             return last_stop
+        if last_stop_raw is not None and last_stop > live_counter:
+            raise ValueError('Globalny licznik cofnął się względem ostatniej rolki. Wyjaśnij reset licznika.')
 
         cursor.execute(
             """
@@ -111,8 +113,10 @@ class FolioQueries:
         )
         prior_used = int(raw_cnt or 0)
         order_start = int(plan_start_counter or 0)
-        if prior_used == 0 and 0 < order_start <= live_counter:
+        if prior_used == 0 and plan_start_counter is not None and 0 <= order_start <= live_counter:
             return order_start
+        if prior_used == 0 and plan_start_counter is not None and order_start > live_counter:
+            raise ValueError('Globalny licznik cofnął się od startu zlecenia. Wyjaśnij reset licznika.')
 
         return live_counter
 
@@ -210,7 +214,7 @@ class FolioQueries:
             """
             SELECT
                 COALESCE(SUM(
-                    CASE WHEN typ_zdarzenia = 'WSADZENIE' THEN stan_przed ELSE 0 END
+                    CASE WHEN typ_zdarzenia IN ('WSADZENIE','KOREKTA_ILOSCI') THEN stan_przed ELSE 0 END
                 ), 0) AS suma_pobranych,
                 COALESCE(SUM(
                     CASE WHEN typ_zdarzenia = 'ZAMKNIECIE' THEN zuzyte_worki ELSE 0 END
@@ -319,7 +323,7 @@ class FolioQueries:
 
         cursor.execute(
             f"""
-            SELECT id, nazwa, stan_magazynowy, lokalizacja, nr_palety, updated_at
+            SELECT id, nazwa, stan_magazynowy, lokalizacja, nr_palety, nr_partii, updated_at
             FROM magazyn_opakowania
             WHERE stan_magazynowy > 0
               AND COALESCE(is_blocked, 0) = 0
@@ -333,7 +337,12 @@ class FolioQueries:
             """,
             tuple(params),
         )
-        return cursor.fetchall() or []
+        rows = cursor.fetchall() or []
+        from app.services.scanner.packaging_subroll_queries import PackagingSubrollQueries
+        for row in rows:
+            row.update(PackagingSubrollQueries.get_subrolls_summary_with_cursor(
+                cursor, int(row['id']), float(row['stan_magazynowy'] or 0)))
+        return rows
 
     @staticmethod
     def get_planning_packaging_options(cursor, exclude_labels: bool = False) -> list[dict]:

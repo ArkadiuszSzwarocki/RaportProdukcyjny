@@ -123,6 +123,17 @@ class AgroOpakowaniaRepository:
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
+                cursor.execute(f'SELECT nazwa,stan_magazynowy,lokalizacja FROM {table_opak} WHERE id=%s FOR UPDATE',(record_id,))
+                current=cursor.fetchone()
+                if not current:
+                    return False
+                from app.services.folio.stock_guards import require_unassigned,require_no_history
+                require_unassigned(cursor,record_id)
+                if ilosc is not None and float(ilosc) != float(current[1]):
+                    raise ValueError('Zmianę ilości wykonaj przez inwentaryzację, aby zachować zapis korekty i autora.')
+                if ((nazwa is not None and nazwa != current[0])
+                        or (lokalizacja is not None and lokalizacja != current[2])):
+                    require_no_history(cursor,record_id)
                 updates = []
                 params = []
                 if nazwa is not None:
@@ -141,6 +152,9 @@ class AgroOpakowaniaRepository:
                 cursor.execute(q, tuple(params))
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 
@@ -150,6 +164,18 @@ class AgroOpakowaniaRepository:
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
+                cursor.execute(f"SELECT id FROM {table_opak} WHERE id=%s FOR UPDATE", (record_id,))
+                if not cursor.fetchone():
+                    return False
+                # Keep identities used by production history and nested roll barcodes.
+                for query, params in (
+                    ("SELECT id FROM agro_plan_opakowania WHERE opakowanie_id=%s LIMIT 1 FOR UPDATE", (record_id,)),
+                    ("SELECT id FROM agro_workowanie_rozliczenie WHERE opakowanie_id=%s LIMIT 1 FOR UPDATE", (record_id,)),
+                    ("SELECT id FROM magazyn_opakowania_rolki WHERE parent_opakowanie_id=%s OR lp01_opakowanie_id=%s LIMIT 1 FOR UPDATE", (record_id, record_id)),
+                ):
+                    cursor.execute(query, params)
+                    if cursor.fetchone():
+                        return False
                 cursor.execute(f"DELETE FROM {table_opak} WHERE id = %s", (record_id,))
                 conn.commit()
                 return True
@@ -158,29 +184,32 @@ class AgroOpakowaniaRepository:
 
     @staticmethod
     def adjust_packaging_inventory(record_id, actual_qty, worker_login=None, linia='Agro'):
+            from app.services.folio.stock_guards import require_unassigned,require_nested_balance,validate_packaging_quantity
+            actual_qty=validate_packaging_quantity(actual_qty)
             table_opak = get_table_name('magazyn_opakowania', linia)
             # We will reuse magazyn_ruch for audit if available
             table_ruch = get_table_name('magazyn_ruch', linia)
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
-                cursor.execute(f"SELECT stan_magazynowy FROM {table_opak} WHERE id = %s", (record_id,))
+                cursor.execute(f"SELECT stan_magazynowy FROM {table_opak} WHERE id = %s FOR UPDATE", (record_id,))
                 row = cursor.fetchone()
                 if not row:
                     return False
                 old_qty = row[0]
-                delta = actual_qty - old_qty
+                require_unassigned(cursor,record_id)
+                require_nested_balance(cursor,record_id,actual_qty)
+                delta = actual_qty - float(old_qty)
                 cursor.execute(f"UPDATE {table_opak} SET stan_magazynowy = %s WHERE id = %s", (actual_qty, record_id))
-                try:
-                    cursor.execute(
-                        f"INSERT INTO {table_ruch} (surowiec_id, typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, komentarz) VALUES (%s, 'INWENTARYZACJA', %s, %s, 'POTWIERDZONE', %s, %s, %s)",
-                        (record_id, delta, actual_qty, worker_login, datetime.datetime.now(), 'Inwentaryzacja opakowania')
-                    )
-                except Exception:
-                    # If ruch table missing or insert fails, ignore audit
-                    pass
+                cursor.execute(
+                    f"INSERT INTO {table_ruch} (surowiec_id, typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, komentarz) VALUES (%s, 'INWENTARYZACJA', %s, %s, 'POTWIERDZONE', %s, %s, %s)",
+                    (record_id, delta, actual_qty, worker_login, datetime.datetime.now(), f'Inwentaryzacja opakowania: {old_qty} -> {actual_qty}')
+                )
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 

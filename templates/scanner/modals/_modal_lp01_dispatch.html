@@ -1,13 +1,14 @@
 <div class="modal-overlay scn-overlay-dark" id="lp01ModalOverlay">
-  <div class="scn-light-dialog">
+  <div class="scn-light-dialog scn-lp01-dialog" role="dialog" aria-modal="true" aria-labelledby="lp01ModalTitle">
     <div class="scn-light-header">
-      <h3 class="scn-light-title">
+      <h3 class="scn-light-title" id="lp01ModalTitle">
         <span class="material-icons scn-icon-blue-24">precision_manufacturing</span>
         Wydanie na maszynę LP01
       </h3>
-      <button type="button" class="scn-light-close" onclick="closeLP01Modal()">&times;</button>
+      <button type="button" class="scn-light-close" aria-label="Zamknij okno wydania" onclick="closeLP01Modal()">&times;</button>
     </div>
 
+    <div class="scn-lp01-body">
     <div class="scn-light-info-card">
       <div class="scn-light-info-tag">Materiał eksploatacyjny</div>
       <div id="lp01ModalMatName" class="scn-light-info-name">-</div>
@@ -24,11 +25,7 @@
           onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault(); submitLP01Modal();}">
         <span id="lp01ModalUnit" class="scn-lp01-unit">szt.</span>
       </div>
-      <div class="scn-lp01-presets">
-        <button type="button" class="scn-lp01-preset-btn" onclick="setLP01Qty(1)">1 szt.</button>
-        <button type="button" class="scn-lp01-preset-btn" onclick="setLP01Qty(2)">2 szt.</button>
-        <button type="button" class="scn-lp01-preset-btn scn-lp01-preset-btn--max" onclick="setLP01Qty('max')">Całość</button>
-      </div>
+
     </div>
 
     <div id="lp01FilmFields" hidden class="scn-lp01-film-box">
@@ -46,12 +43,14 @@
         <label for="lp01PreviousRemaining">Pozostało na poprzedniej rolce (szt.)</label>
         <input id="lp01PreviousRemaining" type="number" min="0" step="1" placeholder="Wpisz również 0"
           class="scn-lp01-prev-input">
-        <small>Poprzednia rolka zostanie automatycznie rozliczona i zamknięta.</small>
+        <small>Wpisz 0, jeśli rolka się skończyła: ilość zostanie skorygowana według licznika. Dodatnia pozostałość pozostaje do zwrotu.</small>
       </div>
       <small>Wpisz ilość na pobieranej rolce. Każde pobranie zapisuje się osobno; maksymalnie dwie rolki na zlecenie.</small>
       <div data-film-status role="status" class="scn-lp01-status"></div>
       <div data-film-error class="scn-lp01-error"></div>
       <button type="button" data-film-retry hidden class="btn btn-outline scn-lp01-retry">Ponów pobieranie</button>
+    </div>
+
     </div>
 
     <div class="scn-light-actions">

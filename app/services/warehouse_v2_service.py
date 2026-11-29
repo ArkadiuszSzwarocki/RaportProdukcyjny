@@ -26,7 +26,8 @@ class WarehouseV2Service:
         return PalletMaterialService.bulk_update_material_type(pallet_ids, pallet_type, new_material_type, worker_login, linia)
 
     @staticmethod
-    def move_pallet(pallet_id, pallet_type, new_location, worker_login, linia='PSD', amount_to_move=None):
+    def move_pallet(pallet_id, pallet_type, new_location, worker_login, linia='PSD', amount_to_move=None,
+                    *, required_source_locations=None, expected_quantity=None):
         """Przenosi paletę na nową lokalizację. Jeśli amount_to_move < ilość systemowa, dzieli paletę."""
         
         if not str(new_location or '').strip():
@@ -177,6 +178,17 @@ class WarehouseV2Service:
                 
             old_loc = row.get('lokalizacja')
             qty = float(row.get(col_qty) or 0)
+            if required_source_locations is not None and str(old_loc or '').strip().upper() not in required_source_locations:
+                return False, 'Materiał nie znajduje się już na LP01.', None
+            if expected_quantity is not None and abs(qty - expected_quantity) > 1e-6:
+                return False, 'Stan rolki zmienił się. Odśwież dane przed zwrotem.', None
+            if pallet_type == 'Opakowanie':
+                cursor.execute(
+                    "SELECT id FROM agro_plan_opakowania WHERE opakowanie_id=%s AND is_active=TRUE LIMIT 1 FOR UPDATE",
+                    (row['id'],),
+                )
+                if cursor.fetchone():
+                    return False, 'Najpierw rozlicz lub zwolnij rolkę w sekcji Folia zlecenia.', None
             nr_palety = row.get('nr_palety')
             from app.services.osip_transfer_service import OsipTransferService
             receiving_transfer = OsipTransferService.require_receiving(cursor, nr_palety, new_location, user_login=worker_login)
@@ -240,6 +252,12 @@ class WarehouseV2Service:
             if receiving_transfer and abs(amount_to_move - qty) > 0.001:
                 return False, 'Transfer trzeba przyjąć jako pełną paletę.', None
             is_split = amount_to_move < qty
+            if is_split and pallet_type == 'Opakowanie':
+                from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
+                reserved = sum(int(item['ilosc_szt']) for item in
+                               PackagingSubrollRepository.list_active_by_parent(cursor, int(row['id']), for_update=True))
+                if amount_to_move > qty - reserved:
+                    return False, 'Wybierz konkretną rolkę ROL zamiast dzielić ilość przypisaną do rolek.', None
             if not is_split:
                 # Cała paleta przenoszona
                 cursor = conn.cursor()
@@ -479,6 +497,9 @@ class WarehouseV2Service:
                 return False, "NIE MOŻNA WYDAĆ ZABLOKOWANEJ PALETY!"
             
             # 2. Wstaw do archiwum z nową lokalizacją
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                require_no_history(cursor,pallet_id)
             cursor.execute("""
                 INSERT INTO magazyn_archiwum (original_id, nr_palety, nazwa, typ_palety, linia, nr_partii, waga_ostatnia, lokalizacja_ostatnia, user_login, komentarz)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
@@ -541,6 +562,9 @@ class WarehouseV2Service:
             if in_trf:
                 return False, f"BŁĄD: Paleta {p.get('nr_palety') or pallet_id} znajduje się na otwartej liście przesunięć #{trf_ref}. Archiwizacja niemożliwa!"
 
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                require_no_history(cursor,pallet_id)
             # 2. Wstaw do archiwum
             cursor.execute("""
                 INSERT INTO magazyn_archiwum (original_id, nr_palety, nazwa, typ_palety, linia, nr_partii, waga_ostatnia, lokalizacja_ostatnia, user_login, komentarz)
@@ -579,6 +603,10 @@ class WarehouseV2Service:
             else:
                 return False, "Nie można zmienić nazwy wyrobu gotowego."
 
+            if pallet_type == 'Opakowanie':
+                from app.services.folio.stock_guards import require_no_history
+                cursor.execute(f'SELECT id FROM {table} WHERE id=%s FOR UPDATE',(pallet_id,))
+                require_no_history(cursor,pallet_id)
             cursor.execute(f"UPDATE {table} SET nazwa = %s WHERE id = %s", (new_name, pallet_id))
             conn.commit()
             return True, "Nazwa zaktualizowana."

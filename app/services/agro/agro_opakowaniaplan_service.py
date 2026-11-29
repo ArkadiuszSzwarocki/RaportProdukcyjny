@@ -9,9 +9,6 @@ class AgroOpakowaniaPlanService:
     def get_all_linked_packaging(plan_id, conn=None):
         return AgroOpakowaniaPlanRepository.get_all_linked_packaging(plan_id=plan_id, conn=conn)
 
-    @staticmethod
-    def _link_to_active_plan(cursor, opakowanie_id, lokalizacja, linia='Agro'):
-        return AgroOpakowaniaPlanRepository._link_to_active_plan(cursor=cursor, opakowanie_id=opakowanie_id, lokalizacja=lokalizacja, linia=linia)
 
     @staticmethod
     def link_packaging_to_plan(opakowanie_id, plan_id, ilosc_pobrana=None, user_login=None):
@@ -22,9 +19,6 @@ class AgroOpakowaniaPlanService:
     def undo_packaging_link(link_id):
         return AgroOpakowaniaPlanRepository.undo_packaging_link(link_id=link_id)
 
-    @staticmethod
-    def finalize_packaging_usage(plan_id, szt_na_palecie, packaging_results, user_login, external_conn=None):
-        return AgroOpakowaniaPlanRepository.finalize_packaging_usage(plan_id=plan_id, szt_na_palecie=szt_na_palecie, packaging_results=packaging_results, user_login=user_login, external_conn=external_conn)
 
     @staticmethod
     def return_packaging_from_machine(opakowanie_id, stan_po, lokalizacja, user_login, is_partial=False, print_label=False):

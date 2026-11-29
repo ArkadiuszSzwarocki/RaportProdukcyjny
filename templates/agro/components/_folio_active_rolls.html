@@ -1,25 +1,41 @@
 {% set used = namespace(roll=none) %}
 {% for roll in active_rolls if not roll.is_prepared %}{% set used.roll = roll %}{% endfor %}
 {% for roll in active_rolls %}
-<article class="roll-card" id="roll-card-{{ roll.link_id }}">
+<article class="roll-card {{ 'roll-card--prepared' if roll.is_prepared else 'roll-card--active' }}" id="roll-card-{{ roll.link_id }}" data-roll-state="{{ roll.link_id }}:{{ 'prepared' if roll.is_prepared else 'active' }}">
   <div class="roll-card-header"><strong>{{ roll.nazwa }}</strong><span class="roll-badge-active">{{ 'Przygotowana do wymiany' if roll.is_prepared else 'Używana' }}</span></div>
-  <p>Rolka #{{ roll.link_id }} · Paleta źródłowa SSCC: <strong>{{ roll.source_sscc or 'brak danych historycznych' }}</strong><br>
+  <p>{{ roll.kod_rolki or ('SSCC rolki: ' ~ roll.roll_sscc) }}<br>Rolka #{{ roll.link_id }} · Paleta źródłowa SSCC: <strong>{{ roll.source_sscc or 'brak danych historycznych' }}</strong><br>
      Pobrał: {{ roll.assigned_by or '—' }} · {{ roll.assigned_at }}</p>
+  {% if not roll.is_prepared %}<p data-telemetry-warning role="status" {% if roll.telemetry_available %}hidden{% endif %} style="background:#fff7ed;padding:10px;color:#9a3412;">Brak aktualnego licznika lub licznik został cofnięty. Zamknięcie i wymiana używanej rolki są zablokowane do wyjaśnienia odczytu.</p>{% endif %}
   <div class="roll-stats-grid">
     <div class="roll-stat"><div class="stat-label">Pobrano</div><div class="stat-value">{{ roll.stan_poczatkowy|int }} szt.</div></div>
-    <div class="roll-stat"><div class="stat-label">Zużycie licznika</div><div class="stat-value" id="live-used-{{ roll.link_id }}">{{ roll.live_zuzyte }}</div></div>
-    <div class="roll-stat"><div class="stat-label">Szacowana pozostałość</div><div class="stat-value" id="live-left-{{ roll.link_id }}">{{ roll.szacowane_pozostalo|int }}</div></div>
+    <div class="roll-stat"><div class="stat-label">Zużycie licznika</div><div class="stat-value" id="live-used-{{ roll.link_id }}">{{ roll.live_zuzyte if roll.telemetry_available or roll.is_prepared else '—' }}</div></div>
+    <div class="roll-stat"><div class="stat-label">Szacowana pozostałość</div><div class="stat-value" id="live-left-{{ roll.link_id }}">{{ roll.szacowane_pozostalo|int if roll.telemetry_available or roll.is_prepared else '—' }}</div></div>
   </div>
+  {% if not roll.is_prepared %}
+  <p data-foil-reservation {% if not roll.telemetry_available %}hidden{% endif %} style="background:#eff6ff;padding:12px;color:#1e40af;">
+    Wstępnie zużyte / zarezerwowane z rolki: <strong data-reserved-value>{{ roll.reserved_szt|default(0)|int }}</strong> szt.
+    Dostępna pozostałość: <strong data-available-value>{{ roll.szacowane_pozostalo|int }}</strong> szt.
+    Rozliczenie końcowe uwzględni to zużycie jeden raz.
+  </p>
+  <p role="alert" data-counter-excess {% if not roll.telemetry_available or not roll.counter_excess %}hidden{% endif %} style="padding:12px;background:#fef2f2;color:#991b1b;border:1px solid #ef4444;">
+    Licznik przekroczył ilość rolki o <strong data-counter-excess-value>{{ roll.counter_excess|default(0)|int }}</strong> szt. Rolka nadal jest używana. Przy potwierdzeniu założenia następnej system zapisze korektę ilości tej rolki; nie przeniesie nadwyżki bez potwierdzenia wymiany.
+  </p>
+  {% endif %}
   {% if roll.is_prepared %}
-    <p>Przygotowana rolka nie nalicza zużycia.</p>
+    <p>Przygotowana rolka czeka na potwierdzenie założenia i nie nalicza zużycia.</p>
     {% if active_plan.status == 'w toku' %}
-    <form method="post" action="{{ url_for('production.agro_folio_activate_roll') }}" data-confirm="Założyć przygotowaną rolkę?">
+    <form method="post" action="{{ url_for('production.agro_folio_activate_roll') }}" data-foil-activation data-confirm="Założyć przygotowaną rolkę?" {% if used.roll %}data-previous-initial="{{ used.roll.stan_poczatkowy }}" data-previous-start="{{ used.roll.licznik_start }}"{% endif %}>
       <input type="hidden" name="link_id" value="{{ roll.link_id }}"><input type="hidden" name="plan_id" value="{{ active_plan.id }}"><input type="hidden" name="data_planu" value="{{ data_planu }}">
       {% if used.roll %}
       <input type="hidden" name="close_link_id" value="{{ used.roll.link_id }}">
-      <label>Pozostało na używanej rolce #{{ used.roll.link_id }} (szt.) <input name="pozostalo_szt" type="number" min="0" max="{{ used.roll.stan_poczatkowy|int }}" step="1" required></label>
+      <label>Sposób wymiany
+        <select data-replacement-mode><option value="empty">Poprzednia rolka skończyła się — rozlicz ilość z licznika</option><option value="remainder">Wymień z pozostałością do zwrotu</option></select>
+      </label>
+      <label data-replacement-remaining hidden>Pozostało na używanej rolce #{{ used.roll.link_id }} (szt.) <input name="pozostalo_szt" type="number" min="0" max="{{ used.roll.stan_poczatkowy|int }}" step="1" value="0" readonly></label>
+      <p data-replacement-preview role="status" class="foil-help">Potwierdzenie oznacza pustą poprzednią rolkę. Różnica ilości zostanie zapisana jako korekta, nie strata.</p>
+      {% include 'agro/components/_late_replacement_fields.html' %}
       {% endif %}
-      <button class="btn-action" type="submit">{{ 'Zamknij obecną i rozpocznij przygotowaną' if used.roll else 'Załóż przygotowaną rolkę' }}</button>
+      <button class="btn-action" type="submit">{{ 'Załóż nową rolkę i rozlicz poprzednią' if used.roll else 'Załóż przygotowaną rolkę' }}</button>
     </form>
     {% endif %}
     <form method="post" action="{{ url_for('production.agro_folio_close_roll') }}" data-confirm="Zwolnić przygotowaną rolkę bez zużycia? Pozostanie na LP01 do zwrotu lub ponownego przypisania." style="margin-top:12px;">
@@ -27,9 +43,18 @@
       <button class="btn-action" type="submit">Zwolnij przygotowaną rolkę</button>
     </form>
   {% else %}
-    <form method="post" action="{{ url_for('production.agro_folio_close_roll') }}" data-confirm="Zamknąć używaną rolkę i rozliczyć pozostałość?">
+    <form method="post" action="{{ url_for('production.agro_folio_close_roll') }}" data-confirm="Zamknąć używaną rolkę i rozliczyć pozostałość?" data-foil-settlement data-initial="{{ roll.stan_poczatkowy }}" data-used="{{ roll.live_zuzyte }}" data-fresh="{{ '1' if roll.telemetry_available else '0' }}">
       <input type="hidden" name="link_id" value="{{ roll.link_id }}"><input type="hidden" name="data_planu" value="{{ data_planu }}"><input type="hidden" name="plan_id" value="{{ active_plan.id }}">
       <label>Pozostało na rolce (szt.) <input name="pozostalo_szt" type="number" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" required placeholder="np. 100"></label>
+      <p data-remaining-error role="alert" hidden style="color:#991b1b;font-weight:600;"></p>
+      {% if session.get('rola', '')|lower in ['lider', 'admin', 'zarzad', 'masteradmin'] %}
+      <details style="margin:12px 0;">
+        <summary>Potwierdzony błąd impulsów licznika — decyzja lidera</summary>
+        <p>Używaj po sprawdzeniu licznika i fizycznego zużycia. Jeśli wymieniono rolkę, zarejestruj wymianę. Potwierdzenie nie dopisuje folii ani worków; bilans palet nadal musi się zgadzać.</p>
+        <label><input type="checkbox" name="confirm_counter_error" value="1"> Potwierdzam błąd licznika po weryfikacji</label>
+        <label>Uzasadnienie błędu licznika <input name="counter_error_reason" type="text" minlength="10" maxlength="500" placeholder="Opisz sprawdzenie i przyczynę rozbieżności"></label>
+      </details>
+      {% endif %}
       <button class="btn-close-roll" type="submit">Zamknij rolkę</button>
     </form>
   {% endif %}

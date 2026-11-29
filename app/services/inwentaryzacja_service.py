@@ -661,6 +661,19 @@ class InwentaryzacjaService:
             elif _t not in _ALLOWED_TYPES:
                 typ_palety = 'surowiec'
             
+            if typ_palety == 'opakowanie':
+                from app.services.film_quantity import decimal_quantity, pieces_from_kg, saved_bag_weight
+                try:
+                    if str(jednostka).strip().lower() == 'kg':
+                        waga_faktyczna = pieces_from_kg(waga_faktyczna, saved_bag_weight(cursor, nazwa))
+                    else:
+                        amount = decimal_quantity(waga_faktyczna)
+                        if amount != amount.to_integral_value():
+                            raise ValueError('Ilość opakowań podaj w pełnych sztukach.')
+                        waga_faktyczna = int(amount)
+                    jednostka = 'szt'
+                except ValueError as exc:
+                    return False, str(exc)
             d_prod = InwentaryzacjaService._clean_date(data_produkcji)
             d_przyd = InwentaryzacjaService._clean_date(data_przydatnosci)
 
@@ -1245,15 +1258,8 @@ class InwentaryzacjaService:
     @staticmethod
     def calculate_tape_pieces(roll_weight_kg, bag_weight_kg):
         """Calculate number of bags/pieces on a roll/pallet: round(roll_weight_kg / bag_weight_kg)."""
-        roll_kg = float(str(roll_weight_kg).replace(',', '.'))
-        bag_kg = float(str(bag_weight_kg).replace(',', '.'))
-        if bag_kg <= 0:
-            raise ValueError('Waga pojedynczego worka musi być większa od 0.')
-        if roll_kg < 0:
-            raise ValueError('Waga rolki/palety nie może być ujemna.')
-        if roll_kg == 0:
-            return 0
-        return int(round(roll_kg / bag_kg))
+        from app.services.film_quantity import pieces_from_kg
+        return pieces_from_kg(roll_weight_kg, bag_weight_kg)
 
     @staticmethod
     def get_tape_conversions():
@@ -1344,7 +1350,7 @@ class InwentaryzacjaService:
                 val = float(str(raw_val).strip().replace(',', '.'))
             except (TypeError, ValueError):
                 return False, f'Nieprawidłowa waga worka dla taśmy "{nazwa}".'
-            if val <= 0:
+            if not __import__('math').isfinite(val) or val <= 0:
                 return False, f'Waga pojedynczego worka dla taśmy "{nazwa}" musi być większa od 0.'
             normalized.append((nazwa, round(val, 4)))
 

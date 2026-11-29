@@ -70,8 +70,8 @@ def test_active_roll_read_reuses_order_connection():
     connection.close.assert_not_called()
 
 
-@pytest.mark.parametrize('closed', [True, False])
-def test_order_completion_roll_failure_rolls_back_everything(closed):
+@pytest.mark.parametrize('closed,remaining,status', [(True, '962', 200), (False, '962', 400), (True, '', 400)])
+def test_order_completion_roll_failure_rolls_back_everything(closed, remaining, status):
     from app.blueprints.production.orders import register_production_order_routes
     app = Flask(__name__)
     app.secret_key = 'roll-close-test'
@@ -97,14 +97,16 @@ def test_order_completion_roll_failure_rolls_back_everything(closed):
             FolioService, 'get_active_rolls', return_value=[{'link_id': 7}]) as active, patch.object(
             FolioService, 'close_roll', side_effect=close), patch.object(
             FolioService, 'print_closed_roll_labels', side_effect=lambda jobs: events.append('print')), patch(
-            'app.services.mqtt_service.get_latest_data', return_value={}), patch(
-            'app.services.mqtt_service.publish_command'), patch('app.blueprints.production.orders.audit_log'), patch(
-            'app.db.create_notifications'), patch('app.db.refresh_bufor_queue'):
+            'app.services.mqtt_service.get_latest_data', return_value={'counter':0,'simulated':True,'last_update':__import__('time').time()}), patch(
+            'app.services.mqtt_service.publish_command') as publish, patch('app.blueprints.production.orders.audit_log'), patch(
+            'app.db.create_notifications'), patch('app.db.refresh_bufor_queue'), patch(
+            'app.services.folio.folio_queries.FolioQueries.validate_plan_foil_coverage', return_value=(True, None, {})):
         response = client.post('/koniec_zlecenie/2', data={'linia': 'AGRO', 'sekcja': 'Workowanie',
-            'pozostalo_szt_7': '962'}, headers={'X-Requested-With': 'XMLHttpRequest'})
+            'pozostalo_szt_7': remaining}, headers={'X-Requested-With': 'XMLHttpRequest'})
     active.assert_called_once_with(2, external_conn=connection)
-    assert response.status_code == (200 if closed else 500)
-    if closed:
+    publish.assert_not_called()
+    assert response.status_code == status
+    if closed and remaining:
         assert events == ['commit', 'print']
         connection.rollback.assert_not_called()
     else:

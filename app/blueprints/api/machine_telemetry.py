@@ -155,16 +155,25 @@ def register_api_machine_telemetry_routes(bp: Blueprint):
         )
         return jsonify({'success': True, 'data': entry})
 
-    @bp.route('/machines/telemetry/simulate', methods=['POST'])
+    @bp.route('/machines/telemetry/simulate', methods=['GET', 'POST'])
     @login_required
     def simulate_telemetry():
+        from app.core.instance_mode import counter_simulator_allowed
+        from app.services.mqtt_service import get_latest_data
+        if not counter_simulator_allowed():
+            return jsonify(success=False, message='Symulator jest dostępny wyłącznie na lokalnej bazie testowej.'), 403
+        if request.method == 'GET':
+            return jsonify(success=True, data=get_latest_data())
         payload = request.get_json(silent=True) or {}
-        add_counter = int(payload.get('add_counter', 5))
-        add_pallets = int(payload.get('add_pallets', 1))
-        status = str(payload.get('status', 'PRACA')).strip()
-
-        simulate_machine_data(add_counter=add_counter, add_pallets=add_pallets, set_status=status)
+        try:
+            if not isinstance(payload, dict):
+                raise ValueError('Nieprawidłowe dane licznika.')
+            data = simulate_machine_data(add_counter=payload.get('add_counter', 1),
+                                         add_pallets=payload.get('add_pallets', 0))
+        except ValueError as exc:
+            return jsonify(success=False, message=str(exc)), 400
         return jsonify({
             'success': True,
+            'data': data,
             'message': 'Zasymulowano impulsy z maszyny pakującej.'
         })

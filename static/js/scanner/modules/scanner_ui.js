@@ -7,6 +7,11 @@ function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
 
   if (isLp01Roll && !isUsedUp) {
     container.classList.remove('is-hidden');
+    if (p.scanned_roll_code && p.film_assignment) {
+      const prepared = p.film_assignment.role === 'prepared';
+      container.innerHTML = `<div class="subrolls-lp01-hint"><strong>${prepared ? '🔄 Rolka przygotowana do wymiany' : '✅ Rolka aktualnie używana'} · zlecenie #${Number(p.film_assignment.plan_id)}</strong><div style="margin:8px 0;font-weight:700;overflow-wrap:anywhere;">${scannerEscapeHtml(p.scanned_roll_code)}</div>${prepared ? 'Po fizycznym założeniu tej rolki <strong>zeskanuj maszynę LP01</strong>. Otworzy się potwierdzenie wymiany i rozliczenie poprzedniej rolki.' : 'Ta rolka już pracuje. Aby wymienić, zeskanuj ROL przygotowanej rolki, a następnie LP01.'}</div>`;
+      return;
+    }
     container.innerHTML = '<div class="subrolls-lp01-hint">💡 <strong>Zwrot końcówki:</strong> zeskanuj etykietę palety-matki (<code>OPK...</code>), aby dopiąć tę rolkę jako podrolkę, albo zeskanuj strefę (np. <code>MOP01</code>), aby odłożyć ją luzem.</div>';
     return;
   }
@@ -21,9 +26,6 @@ function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
   const rowsHtml = subrolls.map((r) => {
     const selCls = selectedId === Number(r.id) ? ' subroll-row--selected' : '';
     const retBadge = r.zrodlo === 'ZWROT_LP01' ? '<span class="subroll-return-tag">Zwrot LP01</span>' : '';
-    const dispatchBtn = !isBlocked
-      ? `<button type="button" class="subroll-btn-lp01" onclick="openSubrollLP01Modal(${Number(r.id)})">Wydaj na LP01</button>`
-      : '';
     return `
       <div class="subroll-row${selCls}">
         <div class="subroll-info">
@@ -31,8 +33,7 @@ function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
           <div class="subroll-code">${scannerEscapeHtml(r.kod_rolki)}</div>
         </div>
         <div class="subroll-actions">
-          <span class="subroll-qty">${Number(r.ilosc_szt).toLocaleString('pl-PL')} szt</span>
-          ${dispatchBtn}
+          <span class="subroll-qty">${Number(r.ilosc_szt).toLocaleString('pl-PL')} szt${r.weight_kg != null ? `<small style="display:block;font-weight:500;">${Number(r.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg</small>` : ''}</span>
           <button type="button" class="subroll-btn-print" title="Drukuj etykietę podrolki" onclick="printSubrollZpl('${scannerEscapeHtml(r.kod_rolki)}')">🖨️</button>
         </div>
       </div>
@@ -50,12 +51,7 @@ function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
     <div class="subrolls-list">${rowsHtml}</div>
   `;
 
-  if (p.selected_subroll && typeof showToast === 'function') {
-    showToast(
-      `🎯 Wybrano Podrolkę #${p.selected_subroll.nr_rolki} (${p.selected_subroll.ilosc_szt} szt) — kliknij "Wydaj na LP01" lub zeskanuj LP01`,
-      'info'
-    );
-  }
+
 }
 let currentStationReturnPallet = null;
 
@@ -316,7 +312,7 @@ function showPallet(p) {
   }
 
   const palletNameEl = document.getElementById('palletName');
-  if (palletNameEl) palletNameEl.textContent = p.nazwa;
+  if (palletNameEl) palletNameEl.textContent = p.scanned_roll_code && p.film_assignment ? `${p.nazwa} — ${p.film_assignment.role === 'prepared' ? 'Przygotowana do wymiany' : 'Używana rolka'}` : p.nazwa;
 
   const idVal = document.getElementById('palletIdVal');
   if (idVal) idVal.textContent = p.id ? `#${p.id}` : '—';
@@ -338,6 +334,9 @@ function showPallet(p) {
   }
 
   const isTransferOrder = Boolean(p.is_transfer || p.is_magazyn_dostawy || p.transfer);
+  if (qtyContainer && p.weight_kg != null) {
+    qtyContainer.insertAdjacentHTML('beforeend', `<span style="display:block;font-size:16px;font-weight:600;color:#475569;">${Number(p.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg</span>`);
+  }
   const isUsedUp = !isTransferOrder && (p.is_used_up || parseFloat(p.stan_magazynowy || 0) <= 0);
   const isBlocked = Boolean(p.is_blocked) && !isTransferOrder;
   const isPending = isTransferOrder || (p.lokalizacja && (p.lokalizacja.toUpperCase().includes('OCZEK') || p.lokalizacja.toUpperCase().includes('TRANZYT')));
@@ -423,7 +422,7 @@ function showPallet(p) {
   const splitBtn = document.getElementById('scannerSplitBtnContainer');
   if (splitBtn) {
     const canSplit = !isTransferOrder && !isUsedUp && !isBlocked && !p.is_bucket && parseFloat(p.stan_magazynowy || 0) > 0;
-    splitBtn.style.display = canSplit ? 'block' : 'none';
+    splitBtn.style.display = canSplit && !p.film_assignment ? 'block' : 'none';
   }
 
   const tapeSplitBtn = document.getElementById('scannerTapeSplitBtnContainer');

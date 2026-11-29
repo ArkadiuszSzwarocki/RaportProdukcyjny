@@ -1,0 +1,14 @@
+{% if counter_simulator_allowed %}
+<section data-test-counter style="box-sizing:border-box;width:100%;padding:14px;margin:12px 0;border:2px solid #d97706;border-radius:10px;background:#fffbeb;">
+    <strong>Licznik testowy — bez MQTT</strong>
+    <p style="margin:6px 0;">Kliknięcia naliczają zużycie folii w bazie testowej. Nie dodają palet. Licznik symulacji działa do restartu aplikacji.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <output data-test-counter-value aria-live="polite">Ładowanie licznika…</output>
+        {% for amount in [1, 10, 50] %}
+        <button type="button" class="btn btn-warning" data-test-counter-add="{{ amount }}" style="min-height:44px;">+{{ amount }} {{ 'worek' if amount == 1 else 'worków' }}</button>
+        {% endfor %}
+    </div>
+    <p data-test-counter-message role="status" style="margin:6px 0 0;"></p>
+</section>
+<script src="{{ url_for('static', filename='js/test_counter.js') }}" defer></script>
+{% endif %}

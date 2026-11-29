@@ -11,7 +11,8 @@ function setup(response) {
         document: {
             body: { classList: { contains: () => false } }, activeElement: null,
             getElementById: id => id === 'scanInput' ? input : (id === 'toast-container' ? { appendChild: el => notices.push(el) } : null),
-            createElement: () => ({ style: {} }),
+            createElement: () => ({ style: {}, children: [], setAttribute() {}, addEventListener() {},
+                appendChild(child) { this.children.push(child); } }),
         },
         navigator: { onLine: true }, performance: { now: () => 0 }, console, AbortController,
         setTimeout: () => 1, clearTimeout() {},
@@ -35,7 +36,7 @@ for (const [response, expected] of [
         const { context, notices } = setup(response);
         await context.doMoveFromMainInput('MS01');
         assert.equal(notices.length, 1);
-        assert.equal(notices[0].textContent, expected);
+        assert.equal(notices[0].children[0].textContent, expected);
         assert.equal(notices[0].style.background, '#991b1b');
     });
 }
@@ -43,7 +44,7 @@ for (const [response, expected] of [
 test('empty toast text always receives a visible fallback', () => {
     const { context, notices } = setup({});
     context.showToast(undefined, 'danger');
-    assert.equal(notices[0].textContent, 'Nie udało się wykonać operacji. Spróbuj ponownie.');
+    assert.equal(notices[0].children[0].textContent, 'Nie udało się wykonać operacji. Spróbuj ponownie.');
     assert.equal(context.scannerResponseMessage({ message: 'constructor' }), 'constructor');
 });
 
@@ -59,5 +60,5 @@ test('move uses the stored pallet hall and displays the warehouse boundary block
     };
     await context.doMoveFromMainInput('MP01');
     assert.equal(payload.linia, 'PSD');
-    assert.equal(notices[0].textContent, message);
+    assert.equal(notices[0].children[0].textContent, message);
 });

@@ -1,3 +1,6 @@
+{% if sekcja|string|trim|lower == 'workowanie' and linia|string|trim|upper == 'AGRO' %}
+{% include 'agro/components/_test_counter.html' %}
+{% endif %}
 {% if sekcja|string|trim|lower == 'workowanie' and linia|string|trim|upper == 'AGRO' and agro_focus_mode and workowanie_rozliczenie_ctx and workowanie_rozliczenie_ctx.is_active_plan %}
     {% if workowanie_rozliczenie_ctx %}
         {% set wrctx = workowanie_rozliczenie_ctx %}
@@ -132,12 +135,12 @@
                         </label>
                         <div style="display: flex; align-items: center; gap: 5px; color: #5d4037;">
                             <label for="bags-per-layer" style="font-size: 0.9em; font-weight: 600;">Worków na warstwie:</label>
-                            <input type="number" id="bags-per-layer" value="4" min="1" max="20" style="width: 60px; padding: 4px; border-radius: 4px; border: 1px solid #ccc; text-align: center; font-weight: bold;">
+                            <input type="number" id="bags-per-layer" class="loss-config-number" value="4" min="1" max="20" style="width: 60px; padding: 4px; border-radius: 4px; border: 1px solid #ccc; text-align: center; font-weight: bold;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 5px; color: #5d4037;">
                             <label for="bags-per-pallet" style="font-size: 0.9em; font-weight: 600;">Sztuk na palecie:</label>
                             {% set domyslne_szt = (1000 / (wrctx.bag_kg or 25))|int %}
-                            <input type="number" id="bags-per-pallet" value="{{ domyslne_szt }}" min="1" max="100" style="width: 60px; padding: 4px; border-radius: 4px; border: 1px solid #ccc; text-align: center; font-weight: bold;">
+                            <input type="number" id="bags-per-pallet" class="loss-config-number" value="{{ domyslne_szt }}" min="1" max="100" style="width: 60px; padding: 4px; border-radius: 4px; border: 1px solid #ccc; text-align: center; font-weight: bold;">
                         </div>
                     </div>
                     
@@ -176,7 +179,10 @@
                                     <div style="font-size: 0.9em; color: #64748b; margin-top: 3px;">
                                         ID: <span style="color: #2c3e50; font-weight: bold;">{{ opakowanie.opakowanie_id }}</span> | 
                                         Pobrano: <span style="color: #27ae60; font-weight: bold;">{{ opakowanie.stan_poczatkowy|int }} szt.</span> | 
-                                        Zużyto na żywo: <span style="color: #c53030; font-weight: bold;">{{ (opakowanie.stan_poczatkowy - opakowanie.stan_magazynowy)|int }} szt.</span>
+                                        Szacunek licznika: <span style="color: #c53030; font-weight: bold;">{% if opakowanie.telemetry_available or opakowanie.is_prepared %}{{ opakowanie.live_zuzyte|int }} szt.{% else %}brak aktualnej telemetrii{% endif %}</span>
+                                        {% if opakowanie.telemetry_available and opakowanie.counter_excess %}
+                                        <p role="alert" style="color:#991b1b;font-weight:bold;">Przekroczenie ilości rolki: {{ opakowanie.counter_excess|int }} szt. <a href="{{ url_for('production.agro_folio_rozliczenie', plan_id=wrctx.active_plan.id) }}">Wyjaśnij rozbieżność / zarejestruj wymianę</a></p>
+                                        {% endif %}
                                     </div>
                                 </div>
                                 <div style="display: flex; gap: 10px; align-items: center;">
@@ -186,7 +192,7 @@
                                         </span>
                                     {% else %}
                                         <span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.9em; padding: 6px 10px; border-radius: 6px; border: 1px solid #c8e6c9;">
-                                            Na maszynie: <strong style="font-size: 1.1em;">{{ opakowanie.stan_magazynowy|int }}</strong> szt.
+                                            Stan zapisany na LP01: <strong style="font-size: 1.1em;">{{ opakowanie.stan_magazynowy|int }}</strong> szt.
                                         </span>
                                     {% endif %}
                                 </div>
@@ -201,7 +207,7 @@
                                     <div style="display: flex; flex-direction: column;">
                                         <label for="pozostalo_{{ opakowanie.link_id }}" style="font-size: 0.85em; font-weight: 600; color: #2e7d32; margin-bottom: 4px;">Pozostało na rolce (szt.)</label>
                                         <input type="number" id="pozostalo_{{ opakowanie.link_id }}" name="pozostalo_szt"
-                                               min="0" step="1" placeholder="np. 100" required
+                                               min="0" max="{{ opakowanie.stan_poczatkowy|int }}" step="1" placeholder="Wpisz również 0" required
                                                style="padding: 8px 12px; border: 1px solid #a5d6a7; border-radius: 6px; width: 140px; font-size: 1em; outline: none;">
                                     </div>
                                     <button type="submit" class="btn-action btn-success" style="padding: 8px 16px; border-radius: 6px; font-weight: bold; background: #27ae60; color: #fff; border: none; display: flex; align-items: center; gap: 6px; cursor: pointer;">
@@ -299,3 +305,18 @@
     }
 
 </script>
+
+<style>
+.kb-input-wrapper:has(> .loss-config-number) { width: 112px; min-width: 112px; flex: 0 0 112px; }
+.kb-input-wrapper > .loss-config-number, .loss-config-number {
+    box-sizing: border-box; width: 112px !important; min-width: 112px;
+    height: 42px; padding: 8px 38px 8px 10px !important;
+    font-size: 16px; color: #172b4d; background: #fff;
+    text-align: left !important; font-weight: 700;
+}
+@media (max-width: 480px) {
+    .loss-config-number { max-width: 100%; }
+    #loss-calc-results { gap: 8px !important; }
+    #loss-calc-results > div { min-width: 0 !important; flex-basis: 100% !important; }
+}
+</style>

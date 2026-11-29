@@ -297,7 +297,7 @@ def test_zasyp_continuation_counts_actual_batch_days_not_only_new_order():
     assert round(sum(day['actual'] or 0 for day in stage['daily']),3)==stage['actual']
 
 
-def test_zasyp_event_query_uses_confirmed_doses_and_consumed_buckets():
+def test_zasyp_event_query_uses_confirmed_doses_without_double_counting_buckets():
     conn=MagicMock();cursor=conn.cursor.return_value
     def rows():
         sql=cursor.execute.call_args.args[0]
@@ -311,7 +311,7 @@ def test_zasyp_event_query_uses_confirmed_doses_and_consumed_buckets():
     assert stage['daily'][26]['actual']==7841.75
     sql=next(call.args[0] for call in cursor.execute.call_args_list if call.args[0].startswith('SELECT plan_id,production_date'))
     assert 'd.potwierdzone=1' in sql and 'COALESCE(d.anulowana,0)=0' in sql
-    assert "w.status='wrzucone_do_mieszalnika'" in sql and 'UPPER(w.linia)=%s' in sql
+    assert 'wiaderka_maluchy' not in sql
     conn.commit.assert_not_called()
 
 

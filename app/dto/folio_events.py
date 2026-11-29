@@ -35,6 +35,9 @@ class FoilWithdrawalEvent:
     link_id: int
     user_login: str
     request_key: str | None = None
+    origin_source_id: int | None = None
+    origin_source_sscc: str | None = None
+    request_signature: str | None = None
 
     @property
     def reused_lp01_roll(self) -> bool:

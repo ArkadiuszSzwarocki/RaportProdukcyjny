@@ -4,11 +4,14 @@
     'use strict';
     let events, wanted = null, applied = null, busy = false, retry = null, scheduled = null;
     function normalize(items) {
-        const fields = ['displayId','id','linia','productName','packaging_type','type','location','batch','date_prod','date_exp','date_added','unit','order_id','order_ref','order_doc_type','order_doc_label','order_source','order_dest','order_date'];
+        const fields = ['displayId','id','linia','productName','raw_packaging_type','packaging_type','type','location','batch','date_prod','date_exp','date_added','unit','order_id','order_ref','order_doc_type','order_doc_label','order_source','order_dest','order_date'];
         return items.map(item => {
             const result = {};
             for (const key of fields) result[key] = String(item[key] == null ? '' : item[key]);
             result.amount = Number(item.amount) || 0;
+            result.subrolls_count = Number(item.subrolls_count) || 0;
+            result.subrolls_total_szt = Number(item.subrolls_total_szt) || 0;
+            result.weight_kg = item.weight_kg == null ? null : Number(item.weight_kg);
             result.is_blocked = Number(!!Number(item.is_blocked));
             result.is_depozyt = Number(!!Number(item.is_depozyt));
             result.packaging_type ||= 'Worek (25kg)';

@@ -142,6 +142,7 @@ function openPalletModal(displayId, productName, amount, location, type, datePro
                     setEl('modalDateExp', p.date_exp);
                     setEl('modalDateAdded', p.date_added);
                     setEl('modalAmount', p.amount);
+                    setEl('modalUnit', (p.unit || 'kg') + (p.weight_kg != null ? ' · ' + Number(p.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3}) + ' kg' : ''));
                     setEl('modalUnit', p.unit || 'kg');
                     setEl('modalLocation', p.location);
                     setEl('modalProductName', p.productName);
@@ -158,7 +159,7 @@ function openPalletModal(displayId, productName, amount, location, type, datePro
                         const rows = p.subrolls.map((sr) => (
                             `<div class="wh-modal-subrolls-row">
                                 <span><strong>Rolka #${Number(sr.nr_rolki)}</strong> · <code>${sr.kod_rolki}</code></span>
-                                <strong>${Number(sr.ilosc_szt).toLocaleString('pl-PL')} szt</strong>
+                                <strong>${Number(sr.ilosc_szt).toLocaleString('pl-PL')} szt${sr.weight_kg != null ? ` · ${Number(sr.weight_kg).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg` : ''}</strong>
                              </div>`
                         )).join('');
                         subrollsBox.classList.remove('is-hidden');

@@ -193,9 +193,29 @@ def api_lp01_film_roll():
                 roll_role=data.get('roll_role', 'prepared'),
                 request_key=data.get('request_key'),
                 previous_remaining=data.get('previous_remaining'),
+                replacement_at=data.get('replacement_at'),
+                replacement_reason=data.get('replacement_reason'),
+                recovery_reason=data.get('recovery_reason'),
             )
         )
         return jsonify(success=ok, message=message), 200 if ok else 400
     ok, message = FolioAssignmentService.assign(data.get('id'), data.get('plan_id'), data.get('amount'),
-        session.get('login', 'System'), role=data.get('roll_role','prepared'), request_key=data.get('request_key'), previous_remaining=data.get('previous_remaining'))
+        session.get('login', 'System'), role=data.get('roll_role','prepared'), request_key=data.get('request_key'), previous_remaining=data.get('previous_remaining'),
+        replacement_at=data.get('replacement_at'), replacement_reason=data.get('replacement_reason'), recovery_reason=data.get('recovery_reason'))
     return jsonify(success=ok, message=message), 200 if ok else 400
+
+
+@agro_warehouse_bp.route('/api/lp01/film-swap', methods=['GET', 'POST'])
+@login_required
+def api_lp01_film_swap():
+    from app.services.scanner.film_swap import preview_swap, confirm_swap
+    try:
+        if request.method == 'GET':
+            return jsonify(success=True, data=preview_swap(request.args.get('roll_code'), request.args.get('machine')))
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise ValueError('Nieprawidłowe dane wymiany.')
+        ok, message = confirm_swap(payload, session.get('login', 'System'))
+        return jsonify(success=ok, message=message), 200 if ok else 400
+    except (ValueError, TypeError) as error:
+        return jsonify(success=False, message=str(error)), 400

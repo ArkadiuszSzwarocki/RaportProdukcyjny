@@ -3,6 +3,12 @@ from unittest.mock import MagicMock, patch
 from app.services.inwentaryzacja_service import InwentaryzacjaService
 
 
+@pytest.fixture(autouse=True)
+def transactional_roll_schema():
+    with patch('app.repositories.packaging_subroll_repository.PackagingSubrollRepository.require_transactional_storage'):
+        yield
+
+
 def test_calculate_tape_pieces_basic():
     assert InwentaryzacjaService.calculate_tape_pieces(500, 0.150) == 3333
     assert InwentaryzacjaService.calculate_tape_pieces('500', '0,150') == 3333
@@ -395,9 +401,13 @@ def test_scanner_subroll_dispatch_and_return_to_mother_pallet(client):
             'is_blocked': 0,
         },
     ]
+    mock_cursor.fetchone.side_effect = [*list(mock_cursor.fetchone.side_effect), {
+        'id': 11, 'parent_opakowanie_id': 99, 'status': 'NA_PALECIE',
+        'nr_rolki': 1, 'kod_rolki': 'ROL000123456789012345', 'ilosc_szt': 500,
+    }]
     mock_cursor.lastrowid = 777
 
-    with patch('app.db.get_db_connection', return_value=mock_conn):
+    with patch('app.db.get_db_connection', return_value=mock_conn), patch('app.services.magazyn_dostawy.commands.pallet_lock_manager.PalletLockManager.has_protected_block', return_value=False):
         resp = client.post(
             '/agro/scanner/subroll/dispatch-lp01',
             json={'subroll_id': 11},
@@ -414,7 +424,6 @@ def test_scanner_subroll_dispatch_and_return_to_mother_pallet(client):
     mock_cur_ret = MagicMock()
     mock_conn_ret.cursor.return_value = mock_cur_ret
     mock_cur_ret.fetchone.side_effect = [
-        None,
         {
             'id': 777,
             'nr_palety': 'OPK08052026999999001',
@@ -422,6 +431,7 @@ def test_scanner_subroll_dispatch_and_return_to_mother_pallet(client):
             'stan_magazynowy': 180.0,
             'lokalizacja': 'LP01',
         },
+        None,
         {
             'id': 99,
             'nr_palety': 'OPK080520268220678004',
@@ -429,11 +439,12 @@ def test_scanner_subroll_dispatch_and_return_to_mother_pallet(client):
             'stan_magazynowy': 3963.0,
             'lokalizacja': 'R060405',
         },
+        None,  # The mother pallet has no active production assignment.
         {'max_nr': 2},
     ]
     mock_cur_ret.lastrowid = 12
 
-    with patch('app.db.get_db_connection', return_value=mock_conn_ret):
+    with patch('app.services.folio.roll_origin.find_roll_origin', return_value={'source_id':99,'source_sscc':'OPK080520268220678004'}), patch('app.db.get_db_connection', return_value=mock_conn_ret), patch('app.services.magazyn_dostawy.commands.pallet_lock_manager.PalletLockManager.has_protected_block', return_value=False):
         ret_resp = client.post(
             '/agro/scanner/subroll/return-to-pallet',
             json={
