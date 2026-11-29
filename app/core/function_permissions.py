@@ -18,8 +18,6 @@ OPERATOR_ACTIONS = {
     'production.agro_folio_activate_roll': 'Założenie przygotowanej rolki folii',
     'production.agro_folio_add_roll': 'Podpięcie rolki folii',
     'production.agro_folio_close_roll': 'Rozliczenie rolki folii',
-    'production.agro_folio_undo_close_roll': 'Cofnięcie rozliczenia folii',
-    'production.agro_folio_edit_active_roll': 'Edycja rolki folii',
     'production.agro_mix_rozliczenie_add': 'Rozliczenie mieszanki',
     'production.agro_mix_consume': 'Zużycie mieszanki',
     'production.api_workowanie_bigbag_add': 'Dodanie big baga do workowania',

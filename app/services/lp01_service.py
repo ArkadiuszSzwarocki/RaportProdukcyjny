@@ -170,6 +170,36 @@ class Lp01Service:
         }
 
     @staticmethod
+    def _is_bagging_film_item(cursor, item: dict) -> bool:
+        """Return True when an LP01 packaging item is a bagging film roll settled via /agro/folio."""
+        from app.services.folio.stock_guards import _has_reference
+        item_id = int(item['id'])
+        has_plan_hist = _has_reference(
+            cursor,
+            "SELECT id AS film_reference FROM agro_plan_opakowania WHERE opakowanie_id = %s LIMIT 1",
+            (item_id,),
+        )
+        has_subroll_hist = _has_reference(
+            cursor,
+            "SELECT id AS film_reference FROM magazyn_opakowania_rolki WHERE lp01_opakowanie_id = %s LIMIT 1",
+            (item_id,),
+        )
+        pkg_type = str(item.get('typ_opakowania') or '').lower()
+        is_tape_type = 'taśm' in pkg_type or 'tasm' in pkg_type or 'folia' in pkg_type
+        kat, _, _ = Lp01Service._categorize_item(
+            item.get('nazwa'),
+            item.get('typ_opakowania'),
+            is_film=(has_plan_hist or has_subroll_hist or is_tape_type),
+        )
+        return kat == 'Folia'
+
+    @staticmethod
+    def _is_bag_label_item(item: dict) -> bool:
+        """Return True when an LP01 packaging item is a bag label settled 1:1 on order close."""
+        from app.utils.label_naming import is_label_packaging
+        return is_label_packaging(item.get('nazwa'), item.get('typ_opakowania'))
+
+    @staticmethod
     def archive_lp01_item(item_id, item_type='Opakowanie', user_login='nieznany', consumed_qty=None, linia='AGRO', komentarz=None):
         """
         Archiwizuje materiał z maszyny LP01 (oznacza jako zużyty, tworzy wpis w magazyn_archiwum,
@@ -193,6 +223,20 @@ class Lp01Service:
             if item_type == 'Opakowanie':
                 from app.services.folio.stock_guards import require_unassigned
                 require_unassigned(cursor,item_id)
+                if Lp01Service._is_bagging_film_item(cursor, item):
+                    return (
+                        False,
+                        'Rolkę folii należy przypisać i rozliczyć w zleceniu produkcyjnym '
+                        '(/agro/folio) lub zwrócić do magazynu. Ręczna archiwizacja folii '
+                        'poza zleceniem jest zablokowana.',
+                    )
+                if Lp01Service._is_bag_label_item(item):
+                    return (
+                        False,
+                        'Etykiety worków są rozliczane automatycznie przy zamknięciu zlecenia '
+                        'produkcyjnego (1 worek = 1 etykieta). Aby wycofać nieużyte etykiety '
+                        'z LP01, użyj opcji zwrotu do magazynu.',
+                    )
             from app.services.magazyn_dostawy.commands.pallet_lock_manager import PalletLockManager
             if item.get('is_blocked') or PalletLockManager.has_quality_or_manual_block(cursor, item.get('nr_palety')):
                 return False, 'Materiał ma blokadę LAB lub ręczną.'
@@ -337,9 +381,24 @@ class Lp01Service:
                 })
 
             for h in hist_rows:
+                raw_action = str(h.get('typ_zdarzenia') or '').upper()
                 is_arrival = str(h.get('lokalizacja_docelowa') or '').upper() in ('LP01', 'MASZYNA')
-                action_text = 'DOSTARCZENIE NA LP01' if is_arrival else 'ZWROT DO MAGAZYNU'
-                badge_style = 'badge-success' if is_arrival else 'badge-warning'
+                if raw_action == 'ZUZYCIE_ETYKIET':
+                    action_text = 'ROZLICZENIE ETYKIET (1:1)'
+                    badge_style = 'badge-warning'
+                    icon_val = 'label'
+                elif raw_action == 'ROZLICZENIE_ROLKI':
+                    action_text = 'ROZLICZENIE ROLKI FOLII'
+                    badge_style = 'badge-warning'
+                    icon_val = 'album'
+                elif raw_action == 'ARCHIWIZACJA_LP01':
+                    action_text = 'ZUŻYTE NA LP01'
+                    badge_style = 'badge-danger'
+                    icon_val = 'inventory_2'
+                else:
+                    action_text = 'DOSTARCZENIE NA LP01' if is_arrival else 'ZWROT DO MAGAZYNU'
+                    badge_style = 'badge-success' if is_arrival else 'badge-warning'
+                    icon_val = 'local_shipping' if is_arrival else 'keyboard_return'
                 events.append({
                     'id': h['id'],
                     'item_id': h['item_id'],
@@ -347,7 +406,7 @@ class Lp01Service:
                     'nazwa': h.get('komentarz') or 'Materiał',
                     'kategoria': 'Ruch',
                     'badge_class': 'badge-info',
-                    'icon': 'local_shipping' if is_arrival else 'keyboard_return',
+                    'icon': icon_val,
                     'ilosc': 0,
                     'typ_zdarzenia': action_text,
                     'status_badge': badge_style,

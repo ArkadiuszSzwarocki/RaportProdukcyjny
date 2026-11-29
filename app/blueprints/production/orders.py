@@ -522,9 +522,26 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             linia = request.args.get('linia') or request.form.get('linia') or session.get('selected_hall_view') or 'PSD'
             table_plan = get_table_name('plan_produkcji', linia)
 
-            cursor.execute(f"SELECT produkt, data_planu, status FROM {table_plan} WHERE id=%s FOR UPDATE", (id,))
+            if str(linia).upper() == 'AGRO':
+                cursor.execute(
+                    f"SELECT produkt, data_planu, status, sekcja, COALESCE(typ_produkcji, ''), "
+                    f"COALESCE(typ_opakowania, ''), etykieta_id FROM {table_plan} WHERE id=%s FOR UPDATE",
+                    (id,),
+                )
+            else:
+                cursor.execute(
+                    f"SELECT produkt, data_planu, status FROM {table_plan} WHERE id=%s FOR UPDATE",
+                    (id,),
+                )
             plan_meta = cursor.fetchone() or (None, None)
             produkt, data_planu = plan_meta[0], plan_meta[1]
+            plan_label_ctx = {
+                'sekcja': plan_meta[3] if len(plan_meta) > 3 else sekcja,
+                'produkt': produkt,
+                'typ_produkcji': plan_meta[4] if len(plan_meta) > 4 else '',
+                'typ_opakowania': plan_meta[5] if len(plan_meta) > 5 else '',
+                'etykieta_id': plan_meta[6] if len(plan_meta) > 6 else None,
+            }
             if len(plan_meta) > 2 and plan_meta[2] == 'zakonczone':
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                     return jsonify(success=True, message='Zlecenie jest już zakończone.')
@@ -669,6 +686,23 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                         return jsonify({'success': False, 'message': cov_error}), 400
                     flash(f'❌ {cov_error}', 'error')
+                    return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
+
+                # Automatic 1:1 bag-to-label FIFO deduction from LP01
+                from app.services.folio.label_settlement_service import AgroLabelSettlementService
+                lbl_ok, lbl_error, _lbl_metrics = AgroLabelSettlementService.settle_order_labels(
+                    cursor,
+                    id,
+                    session.get('login', 'System'),
+                    plan_context=plan_label_ctx,
+                    closing_counter=closing_counter,
+                )
+                if not lbl_ok:
+                    conn.rollback()
+                    roll_label_jobs.clear()
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return jsonify({'success': False, 'message': lbl_error}), 400
+                    flash(f'❌ {lbl_error}', 'error')
                     return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
 
                 manual_damaged = 0
@@ -851,13 +885,16 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
         active_rolls_to_close = []
         linked_packaging = []
         foil_coverage = None
+        label_coverage = None
         if linia == 'AGRO' and sekcja in ('Workowanie', 'Czyszczenie'):
             from app.services.folio.folio_queries import FolioQueries
+            from app.services.folio.label_queries import AgroLabelQueries
             from app.services.folio_service import FolioService
             from app.services.agro.agro_opakowaniaplan_service import AgroOpakowaniaPlanService
             active_rolls_to_close = FolioService.get_active_rolls(id)
             linked_packaging = AgroOpakowaniaPlanService.get_linked_packaging(id)
             foil_coverage = FolioQueries.get_order_close_foil_preview(id, active_rolls=active_rolls_to_close)
+            label_coverage = AgroLabelQueries.get_order_close_label_preview(id, active_rolls=active_rolls_to_close)
 
         return render_template(
             'koniec_zlecenie.html',
@@ -868,6 +905,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             linked_packaging=linked_packaging,
             active_rolls_to_close=active_rolls_to_close,
             foil_coverage=foil_coverage,
+            label_coverage=label_coverage,
             linia=linia,
             unused_buckets=unused_buckets,
             dumped_buckets_count=dumped_buckets_count

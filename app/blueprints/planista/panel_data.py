@@ -223,16 +223,27 @@ def load_agro_plan_rows(cursor, wybrana_data):
                COALESCE(p.nazwa_zlecenia, '') AS nazwa_zlecenia,
                p.zasyp_id, p.data_produkcji, p.created_at, p.opakowanie_id, p.etykieta_id,
                o.nazwa AS opakowanie_nazwa,
-               e.nazwa AS etykieta_nazwa
+               COALESCE(eo.nazwa, es.nazwa) AS etykieta_nazwa
         FROM {t_pp_agro} p
         LEFT JOIN magazyn_opakowania o ON p.opakowanie_id = o.id
-        LEFT JOIN slownik_etykiety_agro e ON p.etykieta_id = e.id
+        LEFT JOIN magazyn_opakowania eo
+          ON p.etykieta_id = eo.id
+         AND (LOWER(COALESCE(eo.nazwa, '')) LIKE '%%etykiet%%'
+              OR LOWER(COALESCE(eo.typ_opakowania, '')) LIKE '%%etykiet%%')
+        LEFT JOIN slownik_etykiety_agro es ON p.etykieta_id = es.id
         WHERE p.data_planu = %s
         ORDER BY p.kolejnosc
         """,
         (wybrana_data,),
     )
     agro_all = [dict(row) for row in cursor.fetchall()]
+    if any(row.get('etykieta_id') is not None for row in agro_all):
+        from app.services.folio.label_queries import AgroLabelQueries
+        label_id_map = AgroLabelQueries.build_canonical_label_id_map(cursor)
+        for row in agro_all:
+            if row.get('etykieta_id') is not None:
+                raw_id = int(row['etykieta_id'])
+                row['etykieta_id'] = label_id_map.get(raw_id, raw_id)
 
     # Join production stages by their actual relationship, not product name:
     # separate orders may manufacture the same product on the same day.

@@ -114,6 +114,7 @@ class EdytujPlanCommand:
 
         if linia.upper() == 'AGRO':
             from app.services.folio.folio_queries import FolioQueries
+            from app.services.folio.label_queries import AgroLabelQueries
             sekcja_name = (before[3] or '').lower()
             if sekcja_name == 'workowanie':
                 if opakowanie_id is not None:
@@ -122,10 +123,7 @@ class EdytujPlanCommand:
                     opakowanie_id_int = before[11]
 
                 if etykieta_id is not None:
-                    try:
-                        etykieta_id_int = int(etykieta_id) if etykieta_id not in (None, '', 'None') else None
-                    except Exception:
-                        etykieta_id_int = None
+                    etykieta_id_int = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
                 else:
                     etykieta_id_int = before[12]
 
@@ -150,10 +148,7 @@ class EdytujPlanCommand:
                         changes['opakowanie_id'] = {'before': before[11], 'after': opk_int}
 
                 if etykieta_id is not None:
-                    try:
-                        etyk_int = int(etykieta_id) if etykieta_id not in (None, '', 'None') else None
-                    except Exception:
-                        etyk_int = None
+                    etyk_int = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
                     if etyk_int != before[12]:
                         updates.append('etykieta_id=%s')
                         params.append(etyk_int)

@@ -929,7 +929,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (currentLinia.toLowerCase() === 'agro' && (typ.toLowerCase().includes('work') || typ.toLowerCase().includes('pakow') || !typ)) {
             initSearchableSelect('e_opakowanie_' + id, 'e_opakowanie_search_' + id, 'e_opakowanie_dropdown_' + id, 'e_opakowanie_indicator_' + id, globalOpakowania, false);
-            initSearchableSelect('e_etykieta_' + id, 'e_etykieta_search_' + id, 'e_etykieta_dropdown_' + id, 'e_etykieta_indicator_' + id, globalEtykiety, true);
+            initSearchableSelect('e_etykieta_' + id, 'e_etykieta_search_' + id, 'e_etykieta_dropdown_' + id, 'e_etykieta_indicator_' + id, globalEtykiety, false);
             
             if (opakowanieId) {
                 if (window.setSearchableSelectValue['e_opakowanie_' + id]) {

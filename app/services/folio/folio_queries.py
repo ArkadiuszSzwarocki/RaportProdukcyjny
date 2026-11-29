@@ -348,7 +348,12 @@ class FolioQueries:
     def get_planning_packaging_options(cursor, exclude_labels: bool = False) -> list[dict]:
         """Return deduplicated canonical warehouse packaging options (excluding LP01/Maszyna)."""
         non_wh_placeholders = ', '.join(['%s'] * len(NON_WAREHOUSE_LOCATIONS))
-        label_clause = "AND nazwa NOT LIKE '%%Etykieta%%'" if exclude_labels else ''
+        label_clause = (
+            "AND LOWER(COALESCE(nazwa, '')) NOT LIKE '%%etykiet%%' "
+            "AND LOWER(COALESCE(typ_opakowania, '')) NOT LIKE '%%etykiet%%'"
+            if exclude_labels
+            else ''
+        )
         cursor.execute(
             f"""
             SELECT id, nazwa, typ_opakowania, stan_magazynowy, lokalizacja

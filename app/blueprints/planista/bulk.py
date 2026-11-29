@@ -129,9 +129,9 @@ def register_planista_bulk_routes(planista_bp):
         try:
             cursor = conn.cursor(dictionary=True)
             from app.services.folio.folio_queries import FolioQueries
+            from app.services.folio.label_queries import AgroLabelQueries
             opakowania = FolioQueries.get_planning_packaging_options(cursor, exclude_labels=True)
-            cursor.execute("SELECT id, nazwa FROM slownik_etykiety_agro ORDER BY id")
-            etykiety = cursor.fetchall()
+            etykiety = AgroLabelQueries.get_planning_label_options(cursor)
         except Exception as e:
             current_app.logger.error(f"Error fetching bulk resources: {e}")
             opakowania = []

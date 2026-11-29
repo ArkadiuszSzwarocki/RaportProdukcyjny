@@ -503,7 +503,7 @@
     // Initialize searchable selects for packaging & labels
     setTimeout(function() {
       initSearchableSelect('inpOpakowanie', 'inpOpakowanie_search', 'inpOpakowanie_dropdown', 'inpOpakowanie_indicator', tapeOptions, false);
-      initSearchableSelect('inpEtykieta', 'inpEtykieta_search', 'inpEtykieta_dropdown', 'inpEtykieta_indicator', globalEtykiety, true);
+      initSearchableSelect('inpEtykieta', 'inpEtykieta_search', 'inpEtykieta_dropdown', 'inpEtykieta_indicator', globalEtykiety, false);
     }, 100);
 
     if (sekcjaSelect) {

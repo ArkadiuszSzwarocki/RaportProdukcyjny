@@ -23,6 +23,12 @@ def register_api_product_routes(api_bp):
             )
 
             produkty = cursor.fetchall()
+            from app.services.folio.label_queries import AgroLabelQueries
+            label_id_map = AgroLabelQueries.build_canonical_label_id_map(cursor)
+            for prod in produkty:
+                raw_et_id = prod.get('etykieta_id')
+                if raw_et_id is not None:
+                    prod['etykieta_id'] = label_id_map.get(int(raw_et_id), int(raw_et_id))
             cursor.close()
             conn.close()
 
@@ -69,6 +75,9 @@ def register_api_product_routes(api_bp):
                 if opakowanie_id is not None:
                     from app.services.folio.folio_queries import FolioQueries
                     opakowanie_id = FolioQueries.resolve_warehouse_packaging_id(cursor, opakowanie_id)
+                if etykieta_id is not None:
+                    from app.services.folio.label_queries import AgroLabelQueries
+                    etykieta_id = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
                 cursor.execute(
                     """
                     INSERT INTO produkty_receptury (nazwa_produktu, nr_receptury, typ_produkcji, opakowanie_id, etykieta_id)
@@ -131,6 +140,9 @@ def register_api_product_routes(api_bp):
                 if opakowanie_id is not None:
                     from app.services.folio.folio_queries import FolioQueries
                     opakowanie_id = FolioQueries.resolve_warehouse_packaging_id(cursor, opakowanie_id)
+                if etykieta_id is not None:
+                    from app.services.folio.label_queries import AgroLabelQueries
+                    etykieta_id = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
                 cursor.execute(
                     """
                     UPDATE produkty_receptury

@@ -78,6 +78,25 @@
         font-weight: 600;
         text-decoration: none;
     }
+
+    .koniec-label-summary {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-left: 4px solid #2563eb;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+        color: #1e3a8a;
+        font-size: 13px;
+    }
+
+    .koniec-label-summary-title {
+        display: block;
+        font-weight: 700;
+        font-size: 13px;
+        margin-bottom: 4px;
+        color: #1d4ed8;
+    }
     .koniec-bucket-warning .bucket-warn-title {
         font-weight: 800;
         font-size: 13px;
@@ -230,6 +249,31 @@
             </a>
         </div>
         {% endif %}
+        {% if label_coverage and label_coverage.requires_label %}
+            {% if label_coverage.is_blocked %}
+            <div class="koniec-foil-deficit">
+                <span class="koniec-foil-deficit-title">⛔ Blokada zakończenia — brak etykiet na LP01!</span>
+                <div>
+                    Licznik maszyny pakującej wskazuje <strong>{{ label_coverage.expected_counter_bags }} worków</strong>
+                    (= <strong>{{ label_coverage.expected_counter_bags }} szt.</strong> etykiet <strong>{{ label_coverage.label_name }}</strong>),
+                    a na stanowisku LP01 dostępnych jest tylko <strong>{{ label_coverage.lp01_available_szt }} szt.</strong>
+                    (brakuje <strong>{{ label_coverage.deficit_szt }} szt.</strong>).
+                </div>
+                <a href="{{ url_for('scanner.scanner_ui', linia='AGRO') }}" class="koniec-foil-deficit-link">
+                    Wydaj etykiety skanerem na LP01
+                </a>
+            </div>
+            {% else %}
+            <div class="koniec-label-summary">
+                <span class="koniec-label-summary-title">🏷️ Automatyczne rozliczenie etykiet (1 worek = 1 etykieta)</span>
+                <div>
+                    Etykieta: <strong>{{ label_coverage.label_name }}</strong> ·
+                    Szacowane pobranie wg licznika: <strong>{{ label_coverage.expected_counter_bags }} szt.</strong> ·
+                    Dostępne na LP01: <strong>{{ label_coverage.lp01_available_szt }} szt.</strong>
+                </div>
+            </div>
+            {% endif %}
+        {% endif %}
         {% if sekcja in ('Workowanie', 'Czyszczenie') and linia|upper == 'AGRO' and active_rolls_to_close %}
         <div class="koniec-zlecenie-warning-box" style="background: #f0fdf4; border-left-color: #10b981; border: 1px solid #bbf7d0;">
             <label class="koniec-zlecenie-warning-label" style="color: #166534; display: flex; align-items: center; gap: 6px;">
@@ -263,7 +307,7 @@
         <textarea name="wyjasnienie" class="input-sm koniec-zlecenie-textarea" rows="3" title="{{ _('komentarz') }}" placeholder="{{ _('opcjonalny_komentarz') }}"></textarea>
 
         <div class="koniec-zlecenie-button-group">
-            <button type="submit" class="btn-action btn-stop" id="koniec-submit-btn" {% if foil_coverage and foil_coverage.is_blocked %}disabled{% endif %}>{{ _('zatwierdz') }}</button>
+            <button type="submit" class="btn-action btn-stop" id="koniec-submit-btn" {% if (foil_coverage and foil_coverage.is_blocked) or (label_coverage and label_coverage.is_blocked) %}disabled{% endif %}>{{ _('zatwierdz') }}</button>
             <button type="button" data-action="close-popup" class="btn-action btn-outline">{{ _('anuluj') }}</button>
         </div>
     </form>

@@ -29,9 +29,6 @@ def _get_mqtt_counter() -> int:
 class FolioService:
     """Serwis zarządzania rolkami folii dla linii AGRO Workowanie."""
 
-    # Dostępne lokalizacje zwrotu resztki rolki
-    LOKALIZACJE_ZWROTU = ['MOP01', 'R06', 'Odpad'] + [f'R06{str(i+1).zfill(2)}01' for i in range(10)]
-
     @staticmethod
     def get_active_rolls(plan_id: int, external_conn=None) -> list[dict]:
         """

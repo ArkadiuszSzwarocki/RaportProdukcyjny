@@ -355,3 +355,21 @@
 }
 
 .folio-page [hidden] { display: none !important; }
+.folio-unit-muted { font-size: 0.5em; color: #64748b; }
+.folio-unit-plain { font-size: 0.5em; }
+.folio-live-note { font-size: 0.78rem; color: #92400e; margin-top: 4px; font-weight: 700; }
+.folio-summary-caption { color: #64748b; font-size: 0.85rem; }
+.foil-production-context { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px; display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+.foil-ctx-item { display: flex; align-items: center; gap: 8px; }
+.foil-ctx-icon { font-size: 20px; }
+.foil-ctx-icon--blue { color: #3b82f6; }
+.foil-ctx-icon--purple { color: #8b5cf6; }
+.foil-ctx-icon--green { color: #10b981; }
+.foil-ctx-icon--amber { color: #d97706; }
+.foil-ctx-icon--red { color: #dc2626; }
+.foil-ctx-label { font-size: 0.72em; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+.foil-ctx-val { font-size: 1.3em; font-weight: 800; color: #1e293b; }
+.foil-ctx-val--lg { font-size: 1.6em; }
+.foil-ctx-val--danger { color: #b91c1c; }
+.foil-ctx-warn { font-size: 0.85em; color: #ef4444; font-style: italic; }
+.foil-ctx-order { margin-left: auto; font-size: 0.78em; color: #94a3b8; font-style: italic; }

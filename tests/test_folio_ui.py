@@ -78,3 +78,20 @@ def test_order_close_requires_measured_remainder_but_releases_prepared_roll_in_f
 def test_known_production_film_is_not_classified_as_other_material():
     assert Lp01Service._categorize_item('Biała', 'Taśma', is_film=True)[0] == 'Folia'
     assert Lp01Service._categorize_item('Etykieta biała', 'Rolka', is_film=True)[0] == 'Etykieta'
+
+
+def test_lp01_archive_blocks_bagging_film_outside_order_settlement():
+    from unittest.mock import MagicMock, patch
+    conn = MagicMock()
+    cursor = conn.cursor.return_value
+    cursor.fetchone.side_effect = [
+        {'id': 42, 'nazwa': 'Biała', 'typ_opakowania': 'Taśma', 'lokalizacja': 'LP01', 'stan_magazynowy': 180},
+        None,
+        (1,),
+        None,
+    ]
+    with patch('app.services.lp01_service.get_db_connection', return_value=conn):
+        ok, msg = Lp01Service.archive_lp01_item(42, item_type='Opakowanie', user_login='operator', consumed_qty=180)
+    assert ok is False
+    assert 'poza zleceniem jest zablokowana' in msg
+    conn.commit.assert_not_called()

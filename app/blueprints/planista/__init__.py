@@ -128,9 +128,9 @@ def panel_planisty():
         bufor_source_date_fmt = bufor_context['bufor_source_date_fmt']
 
         from app.services.folio.folio_queries import FolioQueries
-        opakowania = FolioQueries.get_planning_packaging_options(cursor)
-        cursor.execute("SELECT id, nazwa FROM slownik_etykiety_agro ORDER BY id")
-        etykiety = cursor.fetchall()
+        from app.services.folio.label_queries import AgroLabelQueries
+        opakowania = FolioQueries.get_planning_packaging_options(cursor, exclude_labels=True)
+        etykiety = AgroLabelQueries.get_planning_label_options(cursor)
 
         rola = session.get('rola')
         return render_template('planista.html',

@@ -10,13 +10,23 @@
     <label class="foil-source">Paleta / rolka folii
       <select name="withdrawal_source" required data-foil-source>
         <option value="">Wybierz paletę lub rolkę</option>
-        {% for item in available_packaging %}
-        <optgroup label="{{ item.nazwa }} · {{ item.lokalizacja }} · SSCC {{ item.nr_palety }} · razem {{ item.stan_magazynowy|int }} szt.">
+        {% for item in available_packaging if item.lokalizacja|default('')|upper in ['LP01', 'MASZYNA'] %}
+        <optgroup label="[NA LP01 — GOTOWE PRZY MASZYNIE] {{ item.nazwa }} · SSCC {{ item.nr_palety }} · {{ item.stan_magazynowy|int }} szt.">
           {% for roll in item.subrolls|default([]) %}
           <option value="roll:{{ roll.id }}" data-fixed="1" data-amount="{{ roll.ilosc_szt }}">Rolka {{ roll.nr_rolki }} · {{ roll.kod_rolki }} · {{ roll.ilosc_szt }} szt.</option>
           {% endfor %}
           {% if item.unassigned_szt|default(item.stan_magazynowy)|int > 0 %}
-          <option value="stock:{{ item.id }}" data-amount="{{ item.unassigned_szt|default(item.stan_magazynowy)|int }}">{{ 'Resztka na LP01' if item.lokalizacja|upper in ['LP01', 'MASZYNA'] else 'Wolna pula (nierozpisana na rolki)' }} · {{ item.unassigned_szt|default(item.stan_magazynowy)|int }} szt. · partia {{ item.nr_partii|default('—', true) }}</option>
+          <option value="stock:{{ item.id }}" data-amount="{{ item.unassigned_szt|default(item.stan_magazynowy)|int }}">Resztka / rolka na LP01 · {{ item.unassigned_szt|default(item.stan_magazynowy)|int }} szt. · partia {{ item.nr_partii|default('—', true) }}</option>
+          {% endif %}
+        </optgroup>
+        {% endfor %}
+        {% for item in available_packaging if item.lokalizacja|default('')|upper not in ['LP01', 'MASZYNA'] %}
+        <optgroup label="[MAGAZYN: {{ item.lokalizacja }}] {{ item.nazwa }} · SSCC {{ item.nr_palety }} · razem {{ item.stan_magazynowy|int }} szt.">
+          {% for roll in item.subrolls|default([]) %}
+          <option value="roll:{{ roll.id }}" data-fixed="1" data-amount="{{ roll.ilosc_szt }}">Rolka {{ roll.nr_rolki }} · {{ roll.kod_rolki }} · {{ roll.ilosc_szt }} szt.</option>
+          {% endfor %}
+          {% if item.unassigned_szt|default(item.stan_magazynowy)|int > 0 %}
+          <option value="stock:{{ item.id }}" data-amount="{{ item.unassigned_szt|default(item.stan_magazynowy)|int }}">Wolna pula (nierozpisana na rolki) · {{ item.unassigned_szt|default(item.stan_magazynowy)|int }} szt. · partia {{ item.nr_partii|default('—', true) }}</option>
           {% endif %}
         </optgroup>
         {% endfor %}

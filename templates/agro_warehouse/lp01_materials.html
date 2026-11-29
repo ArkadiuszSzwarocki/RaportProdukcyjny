@@ -237,9 +237,9 @@
             <button class="btn btn-outline btn-sm" onclick="location.reload()" title="Odśwież stan">
                 <span class="material-icons" style="font-size: 18px; vertical-align: middle;">refresh</span> Odśwież
             </button>
-            <button class="btn btn-primary btn-sm" onclick="openDispatchModal()" style="background: #0284c7; border-color: #0284c7;">
-                <span class="material-icons" style="font-size: 18px; vertical-align: middle;">add_shopping_cart</span> Wydaj z magazynu na LP01
-            </button>
+            <a href="{{ url_for('scanner.scanner_ui', linia=linia) }}" class="btn btn-primary btn-sm" style="background: #0284c7; border-color: #0284c7;">
+                <span class="material-icons" style="font-size: 18px; vertical-align: middle;">qr_code_scanner</span> Wydaj skanerem na LP01
+            </a>
             <a href="{{ url_for('agro_warehouse.opakowania') }}" class="btn btn-secondary btn-sm">
                 <span class="material-icons" style="font-size: 18px; vertical-align: middle;">inventory</span> Magazyn Opakowań
             </a>
@@ -317,13 +317,19 @@
             <a class="btn btn-primary" href="{{ url_for('production.agro_folio_rozliczenie', plan_id=it.assigned_plan_id) }}">Rozlicz folię w zleceniu</a>
           {% elif it.is_blocked %}
             <p>Materiał zablokowany — zwrot i zużycie są niedostępne.</p>
+          {% elif it.kategoria == 'Folia' %}
+            <a class="btn btn-primary" href="{{ url_for('production.agro_folio_rozliczenie') }}">Przypisz / Rozlicz w zleceniu</a>
+            <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
+          {% elif it.kategoria == 'Etykieta' %}
+            <p>Rozliczana automatycznie ze zleceniem (1 worek = 1 etykieta).</p>
+            <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
           {% else %}
             <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
             <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie</button>
           {% endif %}
           </footer>
         </article>
-        {% else %}<p>Brak materiałów na LP01. Wydaj materiał skanerem lub przyciskiem „Wydaj z magazynu na LP01”.</p>{% endfor %}
+        {% else %}<p>Brak materiałów na LP01. Wydaj materiał skanerem magazynowym na stanowisko LP01.</p>{% endfor %}
       </div>
     </div>
 

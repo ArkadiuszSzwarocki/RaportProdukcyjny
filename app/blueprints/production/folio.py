@@ -13,6 +13,7 @@ from flask import current_app, flash, jsonify, redirect, render_template, reques
 from app.db import get_db_connection, get_table_name
 from app.decorators import login_required, roles_required
 from app.services.folio.folio_queries import FolioQueries
+from app.services.folio.label_queries import AgroLabelQueries
 from app.services.folio_service import FolioService
 
 
@@ -77,14 +78,21 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
             active_rolls = []
             history = []
             summary = {'suma_pobranych': 0, 'suma_zuzyto': 0, 'suma_strat': 0, 'suma_pozostalo': 0}
+            live_active_used = 0
             palety_count = 0
             palety_kg = 0.0
             bag_kg = 0.0
             worki_z_palet = 0
+            label_preview = None
 
             if active_plan:
                 plan_id = active_plan['id']
                 active_rolls = FolioService.get_active_rolls(plan_id)
+                live_active_used = sum(
+                    int(r.get('live_zuzyte') or 0)
+                    for r in active_rolls
+                    if not r.get('is_prepared') and r.get('telemetry_available')
+                )
                 history = FolioService.get_plan_folio_history(plan_id)
                 summary = FolioService.get_plan_folio_summary(plan_id)
 
@@ -94,6 +102,10 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
                 palety_kg = prod_bags['palety_kg']
                 bag_kg = prod_bags['bag_kg']
                 worki_z_palet = prod_bags['expected_bags']
+                label_preview = AgroLabelQueries.get_order_close_label_preview(
+                    plan_id,
+                    active_rolls=active_rolls,
+                )
 
             # Available LP01 leftover rolls + warehouse stock matching the order's required film
             required_name = None
@@ -109,13 +121,14 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
                 active_plan=active_plan,
                 data_planu=data_planu,
                 active_rolls=active_rolls,
+                live_active_used=live_active_used,
                 history=history,
                 summary=summary,
                 palety_count=palety_count,
                 palety_kg=palety_kg,
                 bag_kg=bag_kg,
                 worki_z_palet=worki_z_palet,
-                lokalizacje_zwrotu=FolioService.LOKALIZACJE_ZWROTU,
+                label_preview=label_preview,
                 available_packaging=available_packaging,
             )
         except Exception as e:
@@ -237,48 +250,6 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
             request.form.get('rozliczenie_id',type=int),session.get('login','System'),request.form.get('reason'))
         flash(message,'success' if ok else 'danger')
         return redirect(url_for('production.agro_folio_rozliczenie',plan_id=request.form.get('plan_id',type=int)))
-
-    @production_bp.route('/agro/folio/undo_close_roll', methods=['POST'])
-    @login_required
-    @roles_required('lider', 'admin', 'pracownik', 'zarzad')
-    def agro_folio_undo_close_roll():
-        """Cofnięcie operacji zamknięcia rolki."""
-        rozliczenie_id = request.form.get('rozliczenie_id', type=int)
-        data_planu = request.form.get('data_planu', str(date.today()))
-
-        if not rozliczenie_id:
-            flash('❌ Błąd: Brak ID operacji do cofnięcia.', 'danger')
-            return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu))
-
-        ok, err = FolioService.undo_close_roll(rozliczenie_id, session.get('login', 'System'))
-
-        if ok:
-            flash('✅ Operacja zamknięcia rolki została cofnięta.', 'success')
-        else:
-            flash(f'❌ Błąd cofania operacji: {err}', 'danger')
-
-        return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu))
-
-    @production_bp.route('/agro/folio/edit_active_roll', methods=['POST'])
-    @login_required
-    @roles_required('lider', 'admin', 'pracownik', 'zarzad')
-    def agro_folio_edit_active_roll():
-        """Korekta wsadzenia dla aktywnej rolki na maszynie."""
-        link_id = request.form.get('link_id', type=int)
-        new_amount = request.form.get('new_amount', type=float)
-        data_planu = request.form.get('data_planu', str(date.today()))
-
-        if not link_id or not new_amount:
-            flash('❌ Błąd: Brak ID rolki lub nowej ilości.', 'danger')
-            return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu))
-
-        ok, err = FolioService.edit_active_roll(link_id, new_amount, session.get('login', 'System'))
-        if ok:
-            flash(f'✅ Zaktualizowano wsadzenie aktywnej rolki na {new_amount} szt.', 'success')
-        else:
-            flash(f'❌ Błąd korekty rolki: {err}', 'danger')
-
-        return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu))
 
     @production_bp.route('/agro/folio/api/live_status', methods=['GET'])
     @login_required

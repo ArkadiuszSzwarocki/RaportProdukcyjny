@@ -197,24 +197,13 @@
                                     {% endif %}
                                 </div>
                             </div>
-                            <!-- Formularz zamknięcia rolki (inline) - tylko dla nie-laborantów -->
-                            {% if rola != 'laborant' and not opakowanie.is_prepared %}
-                            <div style="margin-top: 5px; background: #f0fdf4; padding: 10px 15px; border-radius: 8px; border: 1px solid #c8e6c9;">
-                                <form method="POST" action="{{ url_for('production.agro_folio_close_roll') }}" onsubmit="return confirmCloseRollInline(event, this, '{{ opakowanie.nazwa|e }}')" style="display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end;">
-                                    <input type="hidden" name="link_id" value="{{ opakowanie.link_id }}">
-                                    <input type="hidden" name="data_planu" value="{{ dzisiaj }}">
-                                    <input type="hidden" name="source" value="dashboard">
-                                    <div style="display: flex; flex-direction: column;">
-                                        <label for="pozostalo_{{ opakowanie.link_id }}" style="font-size: 0.85em; font-weight: 600; color: #2e7d32; margin-bottom: 4px;">Pozostało na rolce (szt.)</label>
-                                        <input type="number" id="pozostalo_{{ opakowanie.link_id }}" name="pozostalo_szt"
-                                               min="0" max="{{ opakowanie.stan_poczatkowy|int }}" step="1" placeholder="Wpisz również 0" required
-                                               style="padding: 8px 12px; border: 1px solid #a5d6a7; border-radius: 6px; width: 140px; font-size: 1em; outline: none;">
-                                    </div>
-                                    <button type="submit" class="btn-action btn-success" style="padding: 8px 16px; border-radius: 6px; font-weight: bold; background: #27ae60; color: #fff; border: none; display: flex; align-items: center; gap: 6px; cursor: pointer;">
-                                        <span class="material-icons" style="font-size: 18px;">check_circle</span>
-                                        ZAMKNIJ ROLKĘ
-                                    </button>
-                                </form>
+                            {% if rola != 'laborant' %}
+                            <div style="margin-top: 5px; display: flex; justify-content: flex-end;">
+                                <a href="{{ url_for('production.agro_folio_rozliczenie', plan_id=wrctx.active_plan.id, data=dzisiaj) }}"
+                                   style="padding: 8px 16px; border-radius: 6px; font-weight: 700; background: #e67e22; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+                                    <span class="material-icons" style="font-size: 18px;">wrap_text</span>
+                                    {{ 'Załóż / Zwolnij w panelu Folia' if opakowanie.is_prepared else 'Rozlicz / Wymień rolkę (Folia)' }}
+                                </a>
                             </div>
                             {% endif %}
                         </div>
@@ -291,20 +280,6 @@
         </div>
     {% endif %}
 {% endif %}
-
-<script>
-    function confirmCloseRollInline(event, form, nazwaOpakowania) {
-        event.preventDefault();
-        var pozostalo = form.querySelector('input[name="pozostalo_szt"]').value;
-        AppDialog.confirm("Czy na pewno chcesz zamknąć rolkę " + nazwaOpakowania + "?\n\nZostanie zwrócone " + pozostalo + " sztuk na magazyn.").then(ok => {
-            if (ok) {
-                form.submit();
-            }
-        });
-        return false;
-    }
-
-</script>
 
 <style>
 .kb-input-wrapper:has(> .loss-config-number) { width: 112px; min-width: 112px; flex: 0 0 112px; }

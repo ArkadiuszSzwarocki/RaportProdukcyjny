@@ -239,15 +239,19 @@ class ProductionService:
                 SELECT p.id,
                        p.opakowanie_id,
                        p.etykieta_id,
-                       COALESCE(o.nazwa, ''),
-                       COALESCE(e.nazwa, ''),
+                        COALESCE(o.nazwa, ''),
+                       COALESCE(eo.nazwa, es.nazwa, ''),
                        COALESCE(p.start_checklist_operator_login, ''),
                        p.start_checklist_operator_at,
                        COALESCE(p.start_checklist_quality_login, ''),
                        p.start_checklist_quality_at
                 FROM {table_plan} p
                 LEFT JOIN magazyn_opakowania o ON p.opakowanie_id = o.id
-                LEFT JOIN slownik_etykiety_agro e ON p.etykieta_id = e.id
+                LEFT JOIN magazyn_opakowania eo
+                  ON p.etykieta_id = eo.id
+                 AND (LOWER(COALESCE(eo.nazwa, '')) LIKE '%%etykiet%%'
+                      OR LOWER(COALESCE(eo.typ_opakowania, '')) LIKE '%%etykiet%%')
+                LEFT JOIN slownik_etykiety_agro es ON p.etykieta_id = es.id
                 WHERE p.id IN ({fmt_ids})
                 """,
                 plan_ids,

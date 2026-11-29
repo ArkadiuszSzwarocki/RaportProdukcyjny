@@ -1,7 +1,7 @@
 {% extends 'layout.html' %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/agro_folio.css', v='20261128_confirmed_swap') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/agro_folio.css', v='20261129_label_auto') }}">
 {% endblock %}
 
 {% block content %}
@@ -148,6 +148,13 @@
                 if (autoMessage && !waiting) autoMessage.textContent = '';
                 document.dispatchEvent(new CustomEvent('folio-counter-reading',{detail:data.current_counter}));
                 if (autoMessage && waiting) autoMessage.textContent = 'Przekroczono deklarację rolki. Nie zmieniamy jej automatycznie. Potwierdź fizyczne założenie następnej; różnica: ' + waiting.counter_excess + ' szt.';
+                var liveSummaryEl = document.getElementById('summary-live-active-used');
+                if (liveSummaryEl) {
+                    var sumLive = data.active_rolls.reduce(function(acc, r) {
+                        return acc + (!r.is_prepared && r.telemetry_available ? Number(r.live_zuzyte || 0) : 0);
+                    }, 0);
+                    liveSummaryEl.textContent = Math.round(sumLive);
+                }
                 data.active_rolls.forEach(function (roll) {
                     var lid = roll.link_id;
                     var card = document.getElementById('roll-card-' + lid);

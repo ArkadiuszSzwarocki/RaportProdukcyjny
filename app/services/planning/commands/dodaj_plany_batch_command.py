@@ -87,17 +87,8 @@ class DodajPlanyBatchCommand:
                     
                 etykieta_id = None
                 if etykieta_id_val not in (None, '', 'None'):
-                    try:
-                        etykieta_id = int(etykieta_id_val)
-                    except (ValueError, TypeError):
-                        name_str = str(etykieta_id_val).strip()
-                        cursor.execute("SELECT id FROM slownik_etykiety_agro WHERE LOWER(TRIM(nazwa)) = LOWER(%s) ORDER BY id DESC LIMIT 1", (name_str,))
-                        et_row = cursor.fetchone()
-                        if et_row:
-                            etykieta_id = et_row[0]
-                        else:
-                            cursor.execute("INSERT INTO slownik_etykiety_agro (nazwa) VALUES (%s)", (name_str,))
-                            etykieta_id = cursor.lastrowid
+                    from app.services.folio.label_queries import AgroLabelQueries
+                    etykieta_id = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id_val)
 
                 is_czyszczenie = 'czyszczenie' in produkt.lower()
                 if typ_opakowania == 'worki' and not is_czyszczenie and (not opakowanie_id or not etykieta_id):

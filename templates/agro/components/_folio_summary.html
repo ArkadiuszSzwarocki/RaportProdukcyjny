@@ -2,60 +2,74 @@
     <div class="folio-summary-grid">
         <div class="folio-summary-card">
             <div class="label">📦 Pobrano po korektach</div>
-            <div class="value">{{ summary.suma_pobranych|int }} <small style="font-size:0.5em; color:#64748b;">szt.</small></div>
+            <div class="value">{{ summary.suma_pobranych|int }} <small class="folio-unit-muted">szt.</small></div>
         </div>
         <div class="folio-summary-card card-warn">
             <div class="label">⚙️ Rozliczone zużycie folii</div>
-            <div class="value">{{ summary.suma_zuzyto|int }} <small style="font-size:0.5em; color:#64748b;">szt.</small></div>
+            <div class="value">{{ summary.suma_zuzyto|int }} <small class="folio-unit-muted">szt.</small></div>
+            <div class="folio-live-note">
+                Na bieżącej rolce (licznik): <span id="summary-live-active-used">{{ live_active_used|default(0)|int }}</span> szt.
+            </div>
         </div>
         <div class="folio-summary-card {% if summary.suma_strat > 0 %}card-danger{% else %}card-success{% endif %}">
             <div class="label">💔 Straty</div>
-            <div class="value">{{ summary.suma_strat|int }} <small style="font-size:0.5em;">szt.</small></div>
+            <div class="value">{{ summary.suma_strat|int }} <small class="folio-unit-plain">szt.</small></div>
         </div>
         <div class="folio-summary-card">
             <div class="label">🔄 Pozostałość po rozliczeniu</div>
-            <div class="value">{{ summary.suma_pozostalo|int }} <small style="font-size:0.5em; color:#64748b;">szt.</small></div>
+            <div class="value">{{ summary.suma_pozostalo|int }} <small class="folio-unit-muted">szt.</small></div>
         </div>
     </div>
-    <p style="color:#64748b;font-size:.85rem;">Zużycie i straty pochodzą z zamkniętych rolek. Bieżący licznik oraz rozbieżności pokazano przy używanej rolce; różnica względem palet nie jest automatycznie zapisywana jako strata.</p>
+    <p class="folio-summary-caption">Zużycie i straty pochodzą z zamkniętych rolek. Bieżący licznik oraz rozbieżności pokazano przy używanej rolce; różnica względem palet nie jest automatycznie zapisywana jako strata.</p>
 
-    <!-- Kontekst produkcji z palet -->
-    <div class="foil-production-context" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 24px; display: flex; gap: 24px; flex-wrap: wrap; align-items: center;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-icons" style="color: #3b82f6; font-size: 20px;">local_shipping</span>
+    <!-- Kontekst produkcji z palet i etykiet 1:1 -->
+    <div class="foil-production-context">
+        <div class="foil-ctx-item">
+            <span class="material-icons foil-ctx-icon foil-ctx-icon--blue">local_shipping</span>
             <div>
-                <div style="font-size: 0.72em; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Palety w zleceniu</div>
-                <div style="font-size: 1.3em; font-weight: 800; color: #1e293b;">{{ palety_count }} szt.</div>
+                <div class="foil-ctx-label">Palety w zleceniu</div>
+                <div class="foil-ctx-val">{{ palety_count }} szt.</div>
             </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-icons" style="color: #8b5cf6; font-size: 20px;">scale</span>
+        <div class="foil-ctx-item">
+            <span class="material-icons foil-ctx-icon foil-ctx-icon--purple">scale</span>
             <div>
-                <div style="font-size: 0.72em; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Łączna waga</div>
-                <div style="font-size: 1.3em; font-weight: 800; color: #1e293b;">{{ '%.0f'|format(palety_kg) }} kg</div>
+                <div class="foil-ctx-label">Łączna waga</div>
+                <div class="foil-ctx-val">{{ '%.0f'|format(palety_kg) }} kg</div>
             </div>
         </div>
         {% if bag_kg > 0 %}
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-icons" style="color: #10b981; font-size: 20px;">inventory_2</span>
+        <div class="foil-ctx-item">
+            <span class="material-icons foil-ctx-icon foil-ctx-icon--green">inventory_2</span>
             <div>
-                <div style="font-size: 0.72em; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">
+                <div class="foil-ctx-label">
                     Worki z palet ({{ bag_kg|int }} kg/worek · {{ active_plan.typ_produkcji }})
                 </div>
-                <div style="font-size: 1.6em; font-weight: 800; color: #1e293b;">{{ worki_z_palet }} szt.</div>
+                <div class="foil-ctx-val foil-ctx-val--lg">{{ worki_z_palet }} szt.</div>
             </div>
         </div>
         {% else %}
-        <div style="font-size: 0.85em; color: #ef4444; font-style: italic;">
+        <div class="foil-ctx-warn">
             ⚠️ Brak danych kg/worek — sprawdź pole Typ zlecenia (np. WORKI_ZGRZEWANE_20)
         </div>
         {% endif %}
-        <div style="margin-left: auto; font-size: 0.78em; color: #94a3b8; font-style: italic;">
+        {% if label_preview and label_preview.requires_label %}
+        <div class="foil-ctx-item">
+            <span class="material-icons foil-ctx-icon {% if label_preview.is_blocked %}foil-ctx-icon--red{% else %}foil-ctx-icon--amber{% endif %}">label</span>
+            <div>
+                <div class="foil-ctx-label">{{ label_preview.label_name }} (1:1 z licznikiem)</div>
+                <div class="foil-ctx-val {% if label_preview.is_blocked %}foil-ctx-val--danger{% endif %}">
+                    LP01: {{ label_preview.lp01_available_szt }} szt. · Licznik: {{ label_preview.expected_counter_bags }} szt.
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        <div class="foil-ctx-order">
             Zlecenie #{{ active_plan.id }} · {{ active_plan.produkt }}
         </div>
     </div>
 
     <details class="foil-help"><summary>Jak czytać zużycie i pozostałość?</summary>
-      <p>Zużycie zamkniętych rolek wynika z różnicy: pobrano minus pozostałość. Dla używanej rolki licznik daje jedynie szacunek.</p>
+      <p>Zużycie zamkniętych rolek wynika z różnicy: pobrano minus pozostałość. Etykiety worków rozliczają się automatycznie 1:1 wg licznika maszyny przy zakończeniu zlecenia.</p>
       <p>Pozostałość po rozliczeniu nie oznacza fizycznego zwrotu do magazynu. Resztka pozostaje na LP01; zwrot na paletę-matkę wykonaj osobno na stanowisku LP01.</p>
     </details>

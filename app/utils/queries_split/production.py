@@ -83,7 +83,15 @@ class ProductionQueries:
         if linia == 'AGRO':
             extra_cols = f"""
                 , (SELECT nazwa FROM {opakowanie_table} WHERE id={table_plan}.opakowanie_id LIMIT 1) as opakowanie_nazwa
-                , (SELECT nazwa FROM {opakowanie_table} WHERE id={table_plan}.etykieta_id LIMIT 1) as etykieta_nazwa
+                , COALESCE(
+                    (SELECT eo.nazwa FROM {opakowanie_table} eo
+                     WHERE eo.id={table_plan}.etykieta_id
+                       AND (LOWER(COALESCE(eo.nazwa, '')) LIKE '%%etykiet%%'
+                            OR LOWER(COALESCE(eo.typ_opakowania, '')) LIKE '%%etykiet%%')
+                     LIMIT 1),
+                    (SELECT es.nazwa FROM slownik_etykiety_agro es
+                     WHERE es.id={table_plan}.etykieta_id LIMIT 1)
+                ) as etykieta_nazwa
             """
         else:
             extra_cols = ", NULL as opakowanie_nazwa, NULL as etykieta_nazwa"
