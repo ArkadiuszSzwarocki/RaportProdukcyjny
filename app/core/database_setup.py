@@ -765,6 +765,13 @@ def _create_tables(cursor):
 
     # MOM — rozliczenie materiałowe per zlecenie AGRO
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS slownik_etykiety_agro (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            nazwa VARCHAR(255) UNIQUE NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS agro_plan_etykiety_rozliczenie (
             id INT AUTO_INCREMENT PRIMARY KEY,
             plan_id INT NOT NULL,
