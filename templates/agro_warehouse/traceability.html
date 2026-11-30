@@ -1,0 +1,423 @@
+{% extends "layout.html" %}
+{% block title %}Szybkie Traceability Zlecenia - AGROMES{% endblock %}
+
+{% block content %}
+<style>
+  .trace-page { max-width: 1260px; margin: 0 auto; padding: 18px 20px 40px; font-family: 'Inter', sans-serif; }
+  .trace-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04); margin-bottom: 18px; }
+  .trace-label { display: block; font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+  .trace-input, .trace-select, .trace-textarea {
+    width: 100%; box-sizing: border-box; border: 1.5px solid #cbd5e1; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; font-weight: 600; color: #0f172a; background: #fff; outline: none;
+  }
+  .trace-input:focus, .trace-select:focus, .trace-textarea:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+  .tank-chip {
+    border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 8px;
+    padding: 4px 9px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.12s;
+  }
+  .tank-chip:hover { border-color: #3b82f6; color: #1d4ed8; }
+  .tank-chip.selected { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .trace-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .trace-table th {
+    background: #f1f5f9; color: #334155; font-size: 11px; font-weight: 800; text-transform: uppercase;
+    text-align: left; padding: 9px 10px; border: 1px solid #cbd5e1;
+  }
+  .trace-table td { padding: 8px 10px; border: 1px solid #e2e8f0; color: #0f172a; vertical-align: top; }
+  .trace-badge { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; }
+  .trace-badge-during { background: #dcfce7; color: #166534; }
+  .trace-badge-before { background: #fef3c7; color: #92400e; }
+  .trace-badge-empty { background: #fee2e2; color: #991b1b; }
+  .trace-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .trace-summary-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+  .trace-summary-box .k { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; }
+  .trace-summary-box .v { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+  .print-only { display: none; }
+
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { background: #fff !important; color: #000 !important; }
+    .no-print, .sidebar, .topbar, .mobile-header, nav, header, footer, #sidebar, .nav-sidebar { display: none !important; }
+    .main-content, .content-wrapper, .trace-page { margin: 0 !important; padding: 0 !important; max-width: 100% !important; width: 100% !important; }
+    .trace-card { border: none !important; box-shadow: none !important; padding: 0 !important; margin-bottom: 10px !important; }
+    .print-only { display: block !important; }
+    .trace-table { font-size: 10.5px !important; }
+    .trace-table th { background: #e2e8f0 !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .trace-table th, .trace-table td { border: 1px solid #475569 !important; padding: 5px 6px !important; }
+    .trace-table thead { display: table-header-group; }
+    .trace-table tr { page-break-inside: avoid; }
+    .trace-summary-box { border: 1px solid #94a3b8 !important; background: #fff !important; padding: 6px 8px !important; }
+  }
+</style>
+
+<div class="trace-page">
+  <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+    <div>
+      <h1 style="margin:0; font-size:26px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
+        <span class="material-icons" style="color:#2563eb; font-size:30px;">manage_search</span>
+        Szybkie Traceability Zlecenia
+      </h1>
+      <p style="margin:4px 0 0 0; color:#64748b; font-size:13px;">
+        Wybierz zlecenie i wpisz użyte zbiorniki — system znajdzie SSCC, dostawcę, nr partii, datę produkcji i przydatności do wydruku.
+      </p>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button type="button" id="btnPrintTrace" onclick="window.print()" disabled
+              style="padding:11px 20px; border-radius:12px; border:2px solid #cbd5e1; background:#fff; color:#334155; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:6px; opacity:0.5;">
+        <span class="material-icons" style="font-size:19px;">print</span> DRUKUJ RAPORT
+      </button>
+    </div>
+  </div>
+
+  <!-- FORMULARZ WYBORU ZLECENIA I ZBIORNIKÓW -->
+  <div class="trace-card no-print">
+    <div style="display:grid; grid-template-columns: 140px 240px 1fr; gap:12px; margin-bottom:14px;">
+      <div>
+        <label class="trace-label">Linia</label>
+        <select id="traceLinia" class="trace-select" onchange="loadTraceOrders()">
+          <option value="AGRO" {% if linia == 'AGRO' %}selected{% endif %}>AGRO</option>
+          <option value="PSD" {% if linia == 'PSD' %}selected{% endif %}>PSD</option>
+        </select>
+      </div>
+      <div>
+        <label class="trace-label">Szukaj zlecenia (ID / produkt / partia)</label>
+        <input type="text" id="traceOrderSearch" class="trace-input" placeholder="np. 422, Kremówka, 2026-11..." oninput="debouncedLoadTraceOrders()">
+      </div>
+      <div>
+        <label class="trace-label">Wybierz zlecenie</label>
+        <select id="traceOrderSelect" class="trace-select">
+          <option value="">— Wybierz zlecenie z listy —</option>
+          {% for o in orders %}
+          <option value="{{ o.id }}">
+            #{{ o.id }} | {{ o.data_planu }} | {{ o.sekcja }} | {{ o.produkt }}{% if o.nr_partii %} | Partia: {{ o.nr_partii }}{% endif %} ({{ o.status }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+        <label class="trace-label" style="margin:0;">Zbiorniki używane do tego zlecenia (wpisz oddzielone przecinkiem lub spacją albo kliknij poniżej)</label>
+        <button type="button" onclick="clearSelectedTanks()" style="background:none; border:none; color:#ef4444; font-size:12px; font-weight:700; cursor:pointer; text-decoration:underline;">Wyczyść zbiorniki</button>
+      </div>
+      <input type="text" id="traceTanksInput" class="trace-input" placeholder="np. BB01, BB04, MZ08, KO12"
+             oninput="syncChipsFromInput()" style="font-family:monospace; font-size:15px; text-transform:uppercase;">
+    </div>
+
+    <!-- SZYBKIE PRZYCISKI ZBIORNIKÓW -->
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; margin-bottom:14px;">
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11px; font-weight:800; color:#475569; min-width:34px; padding-top:4px;">BB:</span>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; flex:1;">
+            {% for t in available_tanks.BB %}
+            <button type="button" class="tank-chip" data-tank="{{ t }}" onclick="toggleTankChip('{{ t }}')">{{ t }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <div style="display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11px; font-weight:800; color:#475569; min-width:34px; padding-top:4px;">MZ:</span>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; flex:1;">
+            {% for t in available_tanks.MZ %}
+            <button type="button" class="tank-chip" data-tank="{{ t }}" onclick="toggleTankChip('{{ t }}')">{{ t }}</button>
+            {% endfor %}
+            {% for t in available_tanks.WZ %}
+            <button type="button" class="tank-chip" data-tank="{{ t }}" onclick="toggleTankChip('{{ t }}')">{{ t }}</button>
+            {% endfor %}
+          </div>
+        </div>
+        <details>
+          <summary style="cursor:pointer; font-size:11px; font-weight:800; color:#2563eb; user-select:none;">Pokaż zbiorniki KO (KO01–KO40)</summary>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:8px;">
+            {% for t in available_tanks.KO %}
+            <button type="button" class="tank-chip" data-tank="{{ t }}" onclick="toggleTankChip('{{ t }}')">{{ t }}</button>
+            {% endfor %}
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748b;">
+        <span>Szukaj zasypów wstecz do:</span>
+        <select id="traceLookbackDays" class="trace-select" style="width:auto; padding:6px 10px; font-size:13px;">
+          <option value="30">30 dni</option>
+          <option value="60" selected>60 dni</option>
+          <option value="120">120 dni</option>
+          <option value="365">365 dni</option>
+        </select>
+      </div>
+      <button type="button" id="btnRunTrace" onclick="runTraceabilitySearch()"
+              style="padding:12px 26px; border-radius:12px; border:none; background:#2563eb; color:#fff; font-size:15px; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:8px; box-shadow:0 4px 12px rgba(37,99,235,0.28);">
+        <span class="material-icons" style="font-size:20px;">search</span>
+        SZUKAJ TRACEABILITY
+      </button>
+    </div>
+    <div id="traceErrorMsg" style="display:none; margin-top:12px; padding:10px 14px; border-radius:10px; background:#fee2e2; color:#991b1b; font-size:13px; font-weight:700;"></div>
+  </div>
+
+  <!-- WYNIK / RAPORT DO DRUKU -->
+  <div id="traceabilityReportArea" class="trace-card" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:14px;">
+      <div>
+        <div style="font-size:11px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:0.6px;">AGROMES • Karta Identyfikowalności (Traceability)</div>
+        <h2 id="repTitle" style="margin:3px 0 0 0; font-size:20px; font-weight:900; color:#0f172a;">—</h2>
+      </div>
+      <div style="text-align:right; font-size:12px; color:#475569;">
+        <div>Wygenerowano: <strong id="repGeneratedAt">—</strong></div>
+        <div>Operator: <strong>{{ user_login or '—' }}</strong></div>
+      </div>
+    </div>
+
+    <div id="repOrderSummary" class="trace-summary-grid"></div>
+
+    <h3 style="margin:14px 0 8px 0; font-size:14px; font-weight:800; color:#0f172a; text-transform:uppercase;">
+      Surowce ze wskazanych zbiorników
+    </h3>
+    <div style="overflow-x:auto;">
+      <table class="trace-table">
+        <thead>
+          <tr>
+            <th>Zbiornik</th>
+            <th>Surowiec</th>
+            <th>Nr SSCC</th>
+            <th>Dostawca</th>
+            <th>Nr dostawy / Data</th>
+            <th>Nr partii</th>
+            <th>Data prod.</th>
+            <th>Data przydatności</th>
+            <th style="text-align:right;">Ilość (kg)</th>
+            <th>Wydano / Etap</th>
+          </tr>
+        </thead>
+        <tbody id="repTableBody"></tbody>
+      </table>
+    </div>
+
+    <div id="repFinishedSection" style="margin-top:18px; display:none;">
+      <h3 style="margin:0 0 8px 0; font-size:13px; font-weight:800; color:#0f172a; text-transform:uppercase;">
+        Wyprodukowane palety wyrobu gotowego (<span id="repFinishedCount">0</span> szt., <span id="repFinishedKg">0</span> kg)
+      </h3>
+      <div id="repFinishedList" style="font-size:12px; color:#334155; font-family:monospace; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px; line-height:1.7;"></div>
+    </div>
+
+    <div class="print-only" style="margin-top:26px; display:flex; justify-content:space-between; gap:40px; font-size:11px; color:#334155;">
+      <div style="flex:1; border-top:1px solid #64748b; padding-top:5px;">Podpis osoby sporządzającej</div>
+      <div style="flex:1; border-top:1px solid #64748b; padding-top:5px;">Podpis Kontroli Jakości / Kierownika</div>
+      <div style="flex:1; border-top:1px solid #64748b; padding-top:5px;">Data weryfikacji</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const URL_TRACE_ORDERS = {{ url_for('agro_warehouse.api_traceability_orders')|tojson }};
+const URL_TRACE_SEARCH = {{ url_for('agro_warehouse.api_traceability_search')|tojson }};
+let _orderSearchTimer = null;
+
+function escapeTraceHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseTanksTokens(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .split(/[,;\s\n\r]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function syncChipsFromInput() {
+  const tokens = new Set(parseTanksTokens(document.getElementById('traceTanksInput').value));
+  document.querySelectorAll('.tank-chip').forEach(btn => {
+    btn.classList.toggle('selected', tokens.has(btn.dataset.tank));
+  });
+}
+
+function toggleTankChip(code) {
+  const inp = document.getElementById('traceTanksInput');
+  const list = parseTanksTokens(inp.value);
+  const idx = list.indexOf(code);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    list.push(code);
+  }
+  inp.value = list.join(', ');
+  syncChipsFromInput();
+}
+
+function clearSelectedTanks() {
+  document.getElementById('traceTanksInput').value = '';
+  syncChipsFromInput();
+}
+
+function debouncedLoadTraceOrders() {
+  if (_orderSearchTimer) clearTimeout(_orderSearchTimer);
+  _orderSearchTimer = setTimeout(loadTraceOrders, 260);
+}
+
+async function loadTraceOrders() {
+  const linia = document.getElementById('traceLinia').value;
+  const q = document.getElementById('traceOrderSearch').value.trim();
+  const sel = document.getElementById('traceOrderSelect');
+  const prevVal = sel.value;
+  try {
+    const resp = await fetch(`${URL_TRACE_ORDERS}?linia=${encodeURIComponent(linia)}&q=${encodeURIComponent(q)}`, { credentials: 'same-origin' });
+    const data = await resp.json();
+    if (!data.success) return;
+    const orders = data.orders || [];
+    sel.innerHTML = '<option value="">— Wybierz zlecenie z listy —</option>' + orders.map(o => {
+      const partia = o.nr_partii ? ` | Partia: ${o.nr_partii}` : '';
+      return `<option value="${o.id}">#${o.id} | ${escapeTraceHtml(o.data_planu)} | ${escapeTraceHtml(o.sekcja)} | ${escapeTraceHtml(o.produkt)}${escapeTraceHtml(partia)} (${escapeTraceHtml(o.status)})</option>`;
+    }).join('');
+    if (prevVal && orders.some(o => String(o.id) === String(prevVal))) {
+      sel.value = prevVal;
+    } else if (orders.length === 1) {
+      sel.value = String(orders[0].id);
+    }
+  } catch (err) {
+    console.error('loadTraceOrders error:', err);
+  }
+}
+
+async function runTraceabilitySearch() {
+  const errBox = document.getElementById('traceErrorMsg');
+  const btn = document.getElementById('btnRunTrace');
+  const printBtn = document.getElementById('btnPrintTrace');
+  errBox.style.display = 'none';
+
+  const orderId = document.getElementById('traceOrderSelect').value;
+  const tanks = document.getElementById('traceTanksInput').value.trim();
+  const linia = document.getElementById('traceLinia').value;
+  const lookbackDays = parseInt(document.getElementById('traceLookbackDays').value || '60', 10);
+
+  if (!orderId) {
+    errBox.textContent = 'Najpierw wybierz zlecenie z listy.';
+    errBox.style.display = 'block';
+    return;
+  }
+  if (!tanks) {
+    errBox.textContent = 'Wpisz lub kliknij co najmniej jeden zbiornik (np. BB01, MZ08).';
+    errBox.style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="material-icons">hourglass_top</span> Szukam...';
+  try {
+    const resp = await fetch(URL_TRACE_SEARCH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ order_id: orderId, tanks: tanks, linia: linia, lookback_days: lookbackDays })
+    });
+    const res = await resp.json();
+    if (!res.success) {
+      errBox.textContent = res.message || 'Błąd wyszukiwania traceability.';
+      errBox.style.display = 'block';
+      return;
+    }
+    renderTraceabilityReport(res.data);
+    if (printBtn) {
+      printBtn.disabled = false;
+      printBtn.style.opacity = '1';
+      printBtn.style.borderColor = '#2563eb';
+      printBtn.style.color = '#1d4ed8';
+    }
+  } catch (err) {
+    errBox.textContent = 'Błąd połączenia z serwerem.';
+    errBox.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span class="material-icons" style="font-size:20px;">search</span> SZUKAJ TRACEABILITY';
+  }
+}
+
+function renderTraceabilityReport(data) {
+  const area = document.getElementById('traceabilityReportArea');
+  const o = data.order || {};
+  document.getElementById('repTitle').textContent = `Zlecenie #${o.id} — ${o.produkt || '—'} (${o.linia || ''})`;
+  document.getElementById('repGeneratedAt').textContent = data.generated_at || '—';
+
+  const summaryItems = [
+    ['Zlecenie / Sekcja', `#${o.id} (${o.sekcja || '—'})`],
+    ['Produkt', o.produkt || '—'],
+    ['Nr partii wyrobu', o.nr_partii || '—'],
+    ['Data produkcji', o.data_produkcji || o.data_planu || '—'],
+    ['Termin przydatności', o.termin_przydatnosci || '—'],
+    ['Okno zlecenia', `${o.window_start || '—'} → ${o.window_end || '—'}`],
+    ['Plan / Wykonanie', `${o.tonaz || 0} kg / ${o.tonaz_rzeczywisty || 0} kg`],
+  ];
+  document.getElementById('repOrderSummary').innerHTML = summaryItems.map(([k, v]) => `
+    <div class="trace-summary-box">
+      <div class="k">${escapeTraceHtml(k)}</div>
+      <div class="v">${escapeTraceHtml(v)}</div>
+    </div>
+  `).join('');
+
+  const tbody = document.getElementById('repTableBody');
+  const rowsHtml = [];
+  (data.tanks || []).forEach(t => {
+    if (!t.pallets || t.pallets.length === 0) {
+      rowsHtml.push(`
+        <tr>
+          <td style="font-weight:900;">${escapeTraceHtml(t.zbiornik)}</td>
+          <td colspan="9" style="color:#991b1b; font-weight:700;">
+            <span class="trace-badge trace-badge-empty">Brak wydań na ten zbiornik w zadanym oknie czasu</span>
+          </td>
+        </tr>
+      `);
+      return;
+    }
+    t.pallets.forEach(p => {
+      const badgeCls = p.etap && p.etap.includes('trakcie') ? 'trace-badge-during' : 'trace-badge-before';
+      const deliveryInfo = (p.nr_dostawy && p.nr_dostawy !== '—')
+        ? `${escapeTraceHtml(p.nr_dostawy)}${p.data_dostawy && p.data_dostawy !== '—' ? '<br><span style="color:#64748b;font-size:11px;">' + escapeTraceHtml(p.data_dostawy) + '</span>' : ''}`
+        : '—';
+      const supNote = (p.dopasowanie_dostawcy && p.dopasowanie_dostawcy !== 'SSCC' && p.dostawca !== '—')
+        ? `<div style="font-size:10px;color:#64748b;">(${escapeTraceHtml(p.dopasowanie_dostawcy)})</div>`
+        : '';
+      rowsHtml.push(`
+        <tr>
+          <td style="font-weight:900; white-space:nowrap;">${escapeTraceHtml(p.zbiornik)}</td>
+          <td style="font-weight:700;">${escapeTraceHtml(p.surowiec)}</td>
+          <td style="font-family:monospace; font-weight:700; white-space:nowrap;">${escapeTraceHtml(p.nr_palety)}</td>
+          <td style="font-weight:700;">${escapeTraceHtml(p.dostawca)}${supNote}</td>
+          <td>${deliveryInfo}</td>
+          <td style="font-family:monospace;">${escapeTraceHtml(p.nr_partii)}</td>
+          <td style="white-space:nowrap;">${escapeTraceHtml(p.data_produkcji)}</td>
+          <td style="white-space:nowrap; font-weight:700;">${escapeTraceHtml(p.data_przydatnosci)}</td>
+          <td style="text-align:right; font-weight:800; white-space:nowrap;">${escapeTraceHtml(p.ilosc_kg)}</td>
+          <td>
+            <div style="white-space:nowrap; font-weight:600;">${escapeTraceHtml(p.data_wydania)} <span style="color:#64748b;">(${escapeTraceHtml(p.operator)})</span></div>
+            <span class="trace-badge ${badgeCls}">${escapeTraceHtml(p.etap)}</span>
+          </td>
+        </tr>
+      `);
+    });
+  });
+  tbody.innerHTML = rowsHtml.join('');
+
+  const finSection = document.getElementById('repFinishedSection');
+  const finPallets = o.produced_pallets || [];
+  if (finPallets.length > 0) {
+    document.getElementById('repFinishedCount').textContent = finPallets.length;
+    document.getElementById('repFinishedKg').textContent = o.produced_pallets_kg || 0;
+    document.getElementById('repFinishedList').textContent = finPallets
+      .map(p => `${p.nr_palety || '—'} (${p.waga} kg)`)
+      .join('  •  ');
+    finSection.style.display = 'block';
+  } else {
+    finSection.style.display = 'none';
+  }
+
+  area.style.display = 'block';
+  area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+{% endblock %}
+

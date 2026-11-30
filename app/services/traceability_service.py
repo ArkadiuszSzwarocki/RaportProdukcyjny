@@ -1,331 +1,466 @@
+"""Quick Traceability Service: trace raw material SSCC, supplier, batch, and expiry for an order + tanks."""
+
+from datetime import datetime, date, timedelta
 import json
-from app.core.database import get_db_connection
+import re
+from app.db import get_db_connection, get_table_name
+from app.utils.location_validator import (
+    normalize_production_tank_code,
+    VALID_BB_TANK_CODES,
+    VALID_MZ_TANK_CODES,
+    VALID_KO_TANK_CODES,
+    VALID_WZ_TANK_CODES,
+)
+
+INTERNAL_SUPPLIERS = {
+    '', 'PRODUKCJA', 'PRZESUNIĘCIE', 'PRZESUNIECIE', 'SYSTEM', 'ZWROT', 'INWENTARYZACJA', 'MAGAZYN'
+}
+
+
+def _fmt_dt(val):
+    if val is None:
+        return ''
+    if isinstance(val, datetime):
+        return val.strftime('%Y-%m-%d %H:%M')
+    if isinstance(val, date):
+        return val.strftime('%Y-%m-%d')
+    return str(val)[:16]
+
+
+def _fmt_date(val):
+    if val is None:
+        return ''
+    if isinstance(val, (datetime, date)):
+        return val.strftime('%Y-%m-%d')
+    return str(val)[:10]
+
+
+def _norm_sscc(val):
+    if not val:
+        return ''
+    return str(val).replace('(00)', '').replace(']C1', '').strip().upper()
+
+
+def _norm_text(val):
+    return re.sub(r'\s+', ' ', str(val or '').strip().lower())
+
+
+def _norm_batch(val):
+    raw = str(val or '').strip().upper()
+    if raw in ('', 'BRAK', 'NULL', 'NONE', '-', '—', 'NOWA'):
+        return ''
+    return raw
+
 
 class TraceabilityService:
     @staticmethod
-    def get_pallet_trace(nr_palety):
-        """Trace a finished pallet bottom-up to its raw materials, or a raw material/package across its lifecycle."""
+    def get_available_tanks():
+        return {
+            'BB': list(VALID_BB_TANK_CODES),
+            'MZ': list(VALID_MZ_TANK_CODES),
+            'KO': list(VALID_KO_TANK_CODES),
+            'WZ': list(VALID_WZ_TANK_CODES),
+        }
+
+    @staticmethod
+    def parse_tanks_input(raw_tanks):
+        """Parse comma/space/semicolon/newline-separated tank codes into normalized unique codes."""
+        if not raw_tanks:
+            return []
+        if isinstance(raw_tanks, list):
+            parts = raw_tanks
+        else:
+            parts = re.split(r'[,;\s\n\r]+', str(raw_tanks))
+
+        result = []
+        seen = set()
+        for part in parts:
+            cleaned = str(part or '').strip()
+            if not cleaned:
+                continue
+            norm = normalize_production_tank_code(cleaned)
+            if norm and norm not in seen:
+                seen.add(norm)
+                result.append(norm)
+        return result
+
+    @staticmethod
+    def list_orders(linia='AGRO', query='', limit=120):
+        """List recent production orders for quick selection."""
+        line_up = str(linia or 'AGRO').strip().upper()
+        table_plan = get_table_name('plan_produkcji', line_up)
+        q_clean = str(query or '').strip()
+
         conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
         try:
-            # 1. Find the pallet across all tables
-            query_pallet = """
-                SELECT id, nr_palety, plan_id, COALESCE(linia, 'PSD') as linia, produkt, waga_netto, data_potwierdzenia, 'WYROB_GOTOWY' as type 
-                FROM magazyn_palety WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, plan_id, 'PSD' as linia, 'W trakcie workowania' as produkt, waga_brutto as waga_netto, data_dodania as data_potwierdzenia, 'W_WORKOWANIU' as type 
-                FROM palety_workowanie WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, plan_id, 'AGRO' as linia, 'W trakcie workowania' as produkt, waga_brutto as waga_netto, data_dodania as data_potwierdzenia, 'W_WORKOWANIU' as type 
-                FROM palety_agro WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, NULL as plan_id, linia, nazwa as produkt, stan_magazynowy as waga_netto, created_at as data_potwierdzenia, 'SUROWIEC' as type 
-                FROM magazyn_surowce WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, NULL as plan_id, 'PSD' as linia, nazwa as produkt, stan_magazynowy as waga_netto, created_at as data_potwierdzenia, 'OPAKOWANIE' as type 
-                FROM magazyn_opakowania WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, NULL as plan_id, linia, nazwa as produkt, stan_magazynowy as waga_netto, created_at as data_potwierdzenia, 'DODATEK' as type 
-                FROM magazyn_dodatki WHERE nr_palety = %s
-                UNION ALL
-                SELECT id, nr_palety, NULL as plan_id, linia, nazwa as produkt, waga_ostatnia as waga_netto, data_archiwizacji as data_potwierdzenia, 'ARCHIWUM' as type 
-                FROM magazyn_archiwum WHERE nr_palety = %s
+            cur = conn.cursor(dictionary=True)
+            where = ["COALESCE(is_deleted, 0) = 0"]
+            params = []
+
+            if q_clean:
+                digits = q_clean.lstrip('#').strip()
+                if digits.isdigit():
+                    where.append("(id = %s OR LOWER(COALESCE(produkt,'')) LIKE %s OR LOWER(COALESCE(nr_partii,'')) LIKE %s)")
+                    params.extend([int(digits), f"%{q_clean.lower()}%", f"%{q_clean.lower()}%"])
+                else:
+                    where.append("(LOWER(COALESCE(produkt,'')) LIKE %s OR LOWER(COALESCE(nr_partii,'')) LIKE %s OR CAST(data_planu AS CHAR) LIKE %s)")
+                    params.extend([f"%{q_clean.lower()}%", f"%{q_clean.lower()}%", f"%{q_clean}%"])
+
+            sql = f"""
+                SELECT id, data_planu, sekcja, produkt, status, tonaz, tonaz_rzeczywisty,
+                       real_start, real_stop, nr_partii, termin_przydatnosci, zasyp_id
+                FROM {table_plan}
+                WHERE {' AND '.join(where)}
+                ORDER BY data_planu DESC, id DESC
+                LIMIT %s
             """
-            cursor.execute(query_pallet, (nr_palety, nr_palety, nr_palety, nr_palety, nr_palety, nr_palety, nr_palety))
-            pallet = cursor.fetchone()
-            
-            if not pallet:
-                return {"error": "Paleta nie została znaleziona"}
-                
-            from app.services.warehouse_v2.pallet_history_service import PalletHistoryService
-            from app.services.warehouse_history_service import WarehouseHistoryService
-            
-            p_raw_type = (pallet.get('type') or 'surowiec').lower()
-            p_type_tag = 'surowiec' if p_raw_type in ('archiwum', 'w_workowaniu') else p_raw_type
-            timeline = PalletHistoryService.get_pallet_history(pallet.get('id'), p_type_tag, linia=pallet.get('linia', 'AGRO'), sscc=nr_palety)
-            lifecycle = WarehouseHistoryService.get_unified_station_and_movement_history(linia='ALL', surowiec=nr_palety, limit=100)
-
-            plan_id = pallet.get('plan_id')
-            if not plan_id:
-                return {
-                    "pallet": pallet,
-                    "plan": None,
-                    "materials": [],
-                    "receptura": [],
-                    "lifecycle": lifecycle,
-                    "timeline": timeline,
-                    "message": "Paleta materiałowa / surowcowa (pełny cykl życia w historii)."
-                }
-            
-            # 2. Find the plan based on pallet's line
-            linia = pallet.get('linia', 'PSD')
-            if linia == 'AGRO':
-                query_plan = """
-                    SELECT id, data_planu, produkt, nazwa_zlecenia, typ_produkcji, data_produkcji, zasyp_id, real_start, real_stop, 'AGRO' as linia,
-                           COALESCE(nr_receptury, '') as nr_receptury
-                    FROM plan_produkcji_agro WHERE id = %s
-                """
-            else:
-                query_plan = """
-                    SELECT id, data_planu, produkt, nazwa_zlecenia, typ_produkcji, data_produkcji, 'PSD' as linia,
-                           '' as nr_receptury
-                    FROM plan_produkcji WHERE id = %s
-                """
-            cursor.execute(query_plan, (plan_id,))
-            plan = cursor.fetchone()
-
-            # 3. Find raw materials consumed
-            materials = []
-            if linia == 'AGRO' and plan:
-                import datetime
-                
-                # Check for direct moves on this plan (packing plan)
-                cursor.execute("""
-                    SELECT r.id, r.surowiec_id, COALESCE(s.nazwa, r.surowiec_nazwa) as surowiec_nazwa, r.nr_partii, r.ilosc as zuzycie, r.typ_ruchu, r.autor_data, r.status, r.zbiornik
-                    FROM magazyn_agro_ruch r
-                    LEFT JOIN magazyn_agro_opakowania s ON r.surowiec_id = s.id
-                    WHERE r.plan_id = %s AND r.typ_ruchu IN ('PRODUKCJA', 'ZUZYCIE', 'POBRANIE_DO_PRODUKCJI')
-                    ORDER BY r.autor_data DESC
-                """, (plan_id,))
-                for r in cursor.fetchall():
-                    name = r['surowiec_nazwa']
-                    partia = r['nr_partii']
-                    if not name and r['surowiec_id']:
-                        cursor.execute("SELECT nazwa, nr_partii FROM magazyn_opakowania WHERE id = %s", (r['surowiec_id'],))
-                        op_row = cursor.fetchone()
-                        if op_row:
-                            name = op_row['nazwa']
-                            partia = op_row['nr_partii']
-                    materials.append({
-                        'id': r['id'],
-                        'surowiec_id': r['surowiec_id'],
-                        'surowiec_nazwa': name or 'Opakowanie/Folia',
-                        'nr_partii': partia or 'Brak',
-                        'zuzycie': r['zuzycie'],
-                        'typ_ruchu': r['typ_ruchu'],
-                        'autor_data': r['autor_data'],
-                        'status': r['status'],
-                        'zbiornik': r['zbiornik'] or 'Workowanie',
-                        'linia': 'AGRO'
-                    })
-                
-                # We trace raw materials from the associated mixing plan (zasyp_id) or fallback to this plan
-                target_mix_id = plan.get('zasyp_id') or plan_id
-                cursor.execute("SELECT id, real_start, real_stop FROM plan_produkcji_agro WHERE id = %s", (target_mix_id,))
-                mix_plan = cursor.fetchone()
-                
-                if mix_plan and mix_plan.get('real_start'):
-                    m_start = mix_plan['real_start']
-                    m_stop = mix_plan.get('real_stop') or datetime.datetime.now()
-                    
-                    # A. Fetch active tank allocations at start time
-                    q_active_start = """
-                        SELECT r.id as ruch_id, r.surowiec_id, COALESCE(s.nazwa, r.surowiec_nazwa) as surowiec_nazwa, s.nr_partii, r.zbiornik, r.autor_data, r.ilosc
-                        FROM magazyn_agro_ruch r
-                        LEFT JOIN magazyn_agro_surowce s ON r.surowiec_id = s.id
-                        WHERE r.typ_ruchu = 'PRODUKCJA' AND r.status = 'POTWIERDZONE'
-                          AND r.autor_data <= %s
-                          AND r.zbiornik IS NOT NULL AND TRIM(r.zbiornik) <> ''
-                          AND NOT EXISTS (
-                              SELECT 1 FROM magazyn_agro_ruch z 
-                              WHERE z.ruch_zrodlowy_id = r.id AND z.typ_ruchu = 'ZWROT' 
-                                AND z.autor_data <= %s
-                          )
-                    """
-                    cursor.execute(q_active_start, (m_start, m_start))
-                    for r in cursor.fetchall():
-                        # Check if replaced before start_time
-                        cursor.execute(
-                            "SELECT id FROM magazyn_agro_ruch WHERE typ_ruchu = 'PRODUKCJA' AND status = 'POTWIERDZONE' AND zbiornik = %s AND id > %s AND autor_data <= %s",
-                            (r['zbiornik'], r['ruch_id'], m_start)
-                        )
-                        if not cursor.fetchone():
-                            materials.append({
-                                'id': r['ruch_id'],
-                                'surowiec_id': r['surowiec_id'],
-                                'surowiec_nazwa': r['surowiec_nazwa'] or 'Surowiec',
-                                'nr_partii': r['nr_partii'] or 'Brak',
-                                'zuzycie': r['ilosc'],
-                                'typ_ruchu': 'ZASYP (ZBIORNIK)',
-                                'autor_data': r['autor_data'],
-                                'status': 'POTWIERDZONE',
-                                'zbiornik': r['zbiornik'],
-                                'linia': 'AGRO'
-                            })
-                    
-                    # B. Fetch tank allocations loaded during the plan run
-                    q_during = """
-                        SELECT r.id as ruch_id, r.surowiec_id, COALESCE(s.nazwa, r.surowiec_nazwa) as surowiec_nazwa, s.nr_partii, r.zbiornik, r.autor_data, r.ilosc
-                        FROM magazyn_agro_ruch r
-                        LEFT JOIN magazyn_agro_surowce s ON r.surowiec_id = s.id
-                        WHERE r.typ_ruchu = 'PRODUKCJA' AND r.status = 'POTWIERDZONE'
-                          AND r.autor_data > %s AND r.autor_data <= %s
-                          AND r.zbiornik IS NOT NULL AND TRIM(r.zbiornik) <> ''
-                    """
-                    cursor.execute(q_during, (m_start, m_stop))
-                    for r in cursor.fetchall():
-                        materials.append({
-                            'id': r['ruch_id'],
-                            'surowiec_id': r['surowiec_id'],
-                            'surowiec_nazwa': r['surowiec_nazwa'] or 'Surowiec',
-                            'nr_partii': r['nr_partii'] or 'Brak',
-                            'zuzycie': r['ilosc'],
-                            'typ_ruchu': 'ZASYP (ZBIORNIK)',
-                            'autor_data': r['autor_data'],
-                            'status': 'POTWIERDZONE',
-                            'zbiornik': r['zbiornik'],
-                            'linia': 'AGRO'
-                        })
-                
-                # C. Fetch dosypki manualne for the mixing plan
-                q_dosypki = """
-                    SELECT d.id, d.nazwa as surowiec_nazwa, d.kg as zuzycie, d.data_potwierdzenia as autor_data
-                    FROM dosypki_agro d
-                    WHERE d.plan_id = %s AND d.potwierdzone = 1 AND d.anulowana = 0
-                    ORDER BY d.data_potwierdzenia ASC
-                """
-                cursor.execute(q_dosypki, (target_mix_id,))
-                for r in cursor.fetchall():
-                    materials.append({
-                        'id': r['id'],
-                        'surowiec_id': None,
-                        'surowiec_nazwa': r['surowiec_nazwa'],
-                        'nr_partii': 'Dosypka manualna',
-                        'zuzycie': -r['zuzycie'],
-                        'typ_ruchu': 'DOSYPKA',
-                        'autor_data': r['autor_data'],
-                        'status': 'POTWIERDZONE',
-                        'zbiornik': 'Dosypka',
-                        'linia': 'AGRO'
-                    })
-            else:
-                # PSD
-                query_materials = """
-                    SELECT id, surowiec_id, surowiec_nazwa, nr_partii, ilosc as zuzycie, typ_ruchu, autor_data, status, 'PSD' as linia 
-                    FROM magazyn_ruch 
-                    WHERE plan_id = %s AND typ_ruchu IN ('PRODUKCJA', 'ZUZYCIE')
-                    ORDER BY autor_data DESC
-                """
-                cursor.execute(query_materials, (plan_id,))
-                materials = cursor.fetchall()
-            
-            # D. Fetch receptura (recipe template) if plan has nr_receptury
-            receptura = []
-            nr_receptury_plan = (plan or {}).get('nr_receptury') or ''
-
-            # Fallback: if Workowanie plan doesn't have nr_receptury, check linked Zasyp plan
-            if linia == 'AGRO' and not nr_receptury_plan and plan:
-                zasyp_id_for_rec = plan.get('zasyp_id')
-                if zasyp_id_for_rec:
-                    try:
-                        cursor.execute(
-                            "SELECT COALESCE(nr_receptury, '') as nr_receptury FROM plan_produkcji_agro WHERE id = %s",
-                            (zasyp_id_for_rec,)
-                        )
-                        zr = cursor.fetchone()
-                        if zr:
-                            nr_receptury_plan = zr.get('nr_receptury') or ''
-                    except Exception:
-                        pass
-
-            if linia == 'AGRO' and nr_receptury_plan:
-                try:
-                    cursor.execute("""
-                        SELECT skladnik_nazwa, ilosc_kg_szarza, typ, kolejnosc
-                        FROM receptury_agro_skladniki
-                        WHERE nr_receptury = %s AND aktywny = 1
-                        ORDER BY kolejnosc ASC, id ASC
-                    """, (nr_receptury_plan,))
-                    receptura = cursor.fetchall() or []
-                except Exception:
-                    receptura = []
-
-            return {
-                "pallet": pallet,
-                "plan": plan,
-                "materials": materials,
-                "receptura": receptura,
-                "nr_receptury": nr_receptury_plan,
-                "lifecycle": lifecycle,
-                "timeline": timeline,
-            }
+            params.append(max(1, min(int(limit or 120), 300)))
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+            out = []
+            for r in rows:
+                out.append({
+                    'id': r['id'],
+                    'linia': line_up,
+                    'data_planu': _fmt_date(r.get('data_planu')),
+                    'sekcja': r.get('sekcja') or '',
+                    'produkt': r.get('produkt') or '',
+                    'status': r.get('status') or '',
+                    'tonaz': float(r.get('tonaz') or 0),
+                    'tonaz_rzeczywisty': float(r.get('tonaz_rzeczywisty') or 0),
+                    'real_start': _fmt_dt(r.get('real_start')),
+                    'real_stop': _fmt_dt(r.get('real_stop')),
+                    'nr_partii': r.get('nr_partii') or '',
+                    'termin_przydatnosci': str(r.get('termin_przydatnosci') or ''),
+                    'zasyp_id': r.get('zasyp_id'),
+                })
+            return out
         finally:
-            cursor.close()
             conn.close()
 
     @staticmethod
-    def get_lot_trace(nr_partii):
-        """Trace a lot (nr_partii) top-down to its usage and pallets."""
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-        try:
-            # 1. Find Receipts (Dostawy) containing this lot
-            # MySQL might not support JSON_SEARCH perfectly if version is old, so we do LIKE
-            search_str = f"%{nr_partii}%"
-            cursor.execute("SELECT id, supplier, delivery_date, status, items, created_at, potwierdzone_przez FROM magazyn_dostawy WHERE items LIKE %s ORDER BY created_at DESC", (search_str,))
-            deliveries = cursor.fetchall()
-            
-            parsed_deliveries = []
-            for d in deliveries:
-                items_str = d.get('items')
-                matched_items = []
-                if items_str:
-                    try:
-                        items = json.loads(items_str)
-                        for item in items:
-                            if item.get('nr_partii') == nr_partii or nr_partii.lower() in str(item.get('nr_partii', '')).lower():
-                                matched_items.append(item)
-                    except:
-                        pass
-                if matched_items:
-                    d['matched_items'] = matched_items
-                    del d['items']
-                    parsed_deliveries.append(d)
-            
-            # 2. Find specific consumptions in production
-            query_consumptions = """
-                SELECT id, plan_id, surowiec_id, surowiec_nazwa, ilosc as zuzycie, autor_data, 'PSD' as linia 
-                FROM magazyn_ruch WHERE nr_partii = %s AND plan_id IS NOT NULL AND typ_ruchu IN ('PRODUKCJA', 'ZUZYCIE')
-                UNION ALL
-                SELECT id, plan_id, surowiec_id, surowiec_nazwa, ilosc as zuzycie, autor_data, 'AGRO' as linia 
-                FROM magazyn_agro_ruch WHERE nr_partii = %s AND plan_id IS NOT NULL AND typ_ruchu IN ('PRODUKCJA', 'ZUZYCIE')
+    def _build_delivery_indexes(cursor):
+        """Build fast lookup maps from magazyn_dostawy for SSCC -> supplier and (product, batch) -> supplier."""
+        cursor.execute(
             """
-            cursor.execute(query_consumptions, (nr_partii, nr_partii))
-            consumptions = cursor.fetchall()
-            
-            plans = []
-            if consumptions:
-                plan_ids_psd = list(set([c['plan_id'] for c in consumptions if c['linia'] == 'PSD']))
-                plan_ids_agro = list(set([c['plan_id'] for c in consumptions if c['linia'] == 'AGRO']))
-                
-                if plan_ids_psd:
-                    format_strings = ','.join(['%s'] * len(plan_ids_psd))
-                    cursor.execute(f"SELECT id, data_planu, produkt, nazwa_zlecenia, typ_produkcji, 'PSD' as linia FROM plan_produkcji WHERE id IN ({format_strings})", tuple(plan_ids_psd))
-                    plans.extend(cursor.fetchall())
-                
-                if plan_ids_agro:
-                    format_strings = ','.join(['%s'] * len(plan_ids_agro))
-                    cursor.execute(f"SELECT id, data_planu, produkt, nazwa_zlecenia, typ_produkcji, 'AGRO' as linia FROM plan_produkcji_agro WHERE id IN ({format_strings})", tuple(plan_ids_agro))
-                    plans.extend(cursor.fetchall())
-            
-            # 3. Find produced pallets for those plans
-            pallets = []
-            all_plan_ids = [p['id'] for p in plans]
-            if all_plan_ids:
-                format_strings = ','.join(['%s'] * len(all_plan_ids))
-                # Palety wyrobów gotowych (PSD i AGRO)
-                cursor.execute(
-                    f"SELECT id, nr_palety, plan_id, COALESCE(linia, 'PSD') as linia, produkt, waga_netto, data_potwierdzenia FROM magazyn_palety WHERE plan_id IN ({format_strings})",
-                    tuple(all_plan_ids)
+            SELECT id, order_ref, supplier, delivery_date, awizacja_ref, items
+            FROM magazyn_dostawy
+            WHERE items IS NOT NULL AND items <> ''
+            ORDER BY delivery_date DESC, id DESC
+            LIMIT 2500
+            """
+        )
+        rows = cursor.fetchall()
+
+        by_sscc = {}
+        parent_sscc = {}
+        by_batch = {}
+
+        for row in rows:
+            raw_items = row.get('items')
+            if not raw_items:
+                continue
+            try:
+                parsed = json.loads(raw_items) if isinstance(raw_items, str) else raw_items
+            except Exception:
+                continue
+            if not isinstance(parsed, list):
+                continue
+
+            supplier_raw = str(row.get('supplier') or '').strip()
+            is_external = supplier_raw.upper() not in INTERNAL_SUPPLIERS
+
+            delivery_meta = {
+                'dostawca': supplier_raw,
+                'nr_dostawy': str(row.get('order_ref') or ''),
+                'data_dostawy': _fmt_date(row.get('delivery_date')),
+                'awizacja_ref': str(row.get('awizacja_ref') or ''),
+                'dostawa_id': row.get('id'),
+            }
+
+            for item in parsed:
+                if not isinstance(item, dict):
+                    continue
+                sscc = _norm_sscc(item.get('nr_palety') or item.get('sscc') or item.get('return_pallet_sscc'))
+                src_sscc = _norm_sscc(item.get('sourcePalletNo') or item.get('source_sscc'))
+                if sscc and src_sscc and sscc != src_sscc and sscc not in parent_sscc:
+                    parent_sscc[sscc] = src_sscc
+
+                if is_external:
+                    if sscc and sscc not in by_sscc:
+                        by_sscc[sscc] = delivery_meta
+                    prod_key = _norm_text(item.get('productName') or item.get('nazwa') or item.get('produkt'))
+                    batch_key = _norm_batch(item.get('nr_partii') or item.get('batch') or item.get('partia'))
+                    if batch_key:
+                        if prod_key and (prod_key, batch_key) not in by_batch:
+                            by_batch[(prod_key, batch_key)] = delivery_meta
+                        if ('', batch_key) not in by_batch:
+                            by_batch[('', batch_key)] = delivery_meta
+
+        return by_sscc, parent_sscc, by_batch
+
+    @staticmethod
+    def _resolve_supplier(sscc, product_name, nr_partii, by_sscc, parent_sscc, by_batch):
+        code = _norm_sscc(sscc)
+        if code:
+            if code in by_sscc:
+                return {**by_sscc[code], 'dopasowanie': 'SSCC'}
+            # Follow return/split parent chain up to 6 hops
+            curr = code
+            visited = {curr}
+            for _ in range(6):
+                nxt = parent_sscc.get(curr)
+                if not nxt or nxt in visited:
+                    break
+                visited.add(nxt)
+                if nxt in by_sscc:
+                    return {**by_sscc[nxt], 'dopasowanie': f'SSCC źródłowe ({nxt})'}
+                curr = nxt
+
+        batch_key = _norm_batch(nr_partii)
+        prod_key = _norm_text(product_name)
+        if batch_key:
+            if prod_key and (prod_key, batch_key) in by_batch:
+                return {**by_batch[(prod_key, batch_key)], 'dopasowanie': 'Partia + surowiec'}
+            if ('', batch_key) in by_batch:
+                return {**by_batch[('', batch_key)], 'dopasowanie': 'Nr partii'}
+
+        return {
+            'dostawca': '',
+            'nr_dostawy': '',
+            'data_dostawy': '',
+            'awizacja_ref': '',
+            'dostawa_id': None,
+            'dopasowanie': 'Brak w dostawach',
+        }
+
+    @staticmethod
+    def _resolve_order_window(order_row, paired_row=None):
+        """Determine [window_start, window_end] datetime for the production order."""
+        starts = [r.get('real_start') for r in (order_row, paired_row) if r and isinstance(r.get('real_start'), datetime)]
+        stops = [r.get('real_stop') for r in (order_row, paired_row) if r and isinstance(r.get('real_stop'), datetime)]
+
+        plan_date = order_row.get('data_planu')
+        if isinstance(plan_date, datetime):
+            plan_day = plan_date.date()
+        elif isinstance(plan_date, date):
+            plan_day = plan_date
+        else:
+            plan_day = date.today()
+
+        if starts:
+            win_start = min(starts)
+        else:
+            win_start = datetime.combine(plan_day, datetime.min.time())
+
+        if stops:
+            win_end = max(stops)
+        elif plan_day == date.today():
+            win_end = datetime.now()
+        else:
+            win_end = datetime.combine(plan_day, datetime.max.time().replace(microsecond=0))
+
+        if win_end < win_start:
+            win_end = win_start + timedelta(hours=12)
+
+        return win_start, win_end
+
+    @staticmethod
+    def trace_order_tanks(order_id, raw_tanks, linia='AGRO', lookback_days=60):
+        """Trace raw material pallets (SSCC, supplier, batch, expiry) for the given order and list of tanks."""
+        line_up = str(linia or 'AGRO').strip().upper()
+        table_plan = get_table_name('plan_produkcji', line_up)
+        table_pal = get_table_name('palety_workowanie', line_up)
+        tanks = TraceabilityService.parse_tanks_input(raw_tanks)
+
+        if not order_id:
+            return False, 'Wybierz zlecenie produkcyjne.', None
+        if not tanks:
+            return False, 'Wpisz lub wybierz co najmniej jeden zbiornik (np. BB01, MZ08, KO12).', None
+
+        conn = get_db_connection()
+        try:
+            cur = conn.cursor(dictionary=True)
+            cur.execute(
+                f"""
+                SELECT id, data_planu, sekcja, produkt, status, tonaz, tonaz_rzeczywisty,
+                       real_start, real_stop, nr_partii, termin_przydatnosci, zasyp_id, data_produkcji
+                FROM {table_plan}
+                WHERE id = %s AND COALESCE(is_deleted, 0) = 0
+                LIMIT 1
+                """,
+                (int(order_id),),
+            )
+            order_row = cur.fetchone()
+            if not order_row:
+                return False, f'Nie znaleziono zlecenia #{order_id} ({line_up}).', None
+
+            # Find paired Zasyp / Workowanie order if present
+            paired_row = None
+            if order_row.get('zasyp_id'):
+                cur.execute(f"SELECT id, sekcja, real_start, real_stop, nr_partii, tonaz_rzeczywisty FROM {table_plan} WHERE id = %s LIMIT 1", (order_row['zasyp_id'],))
+                paired_row = cur.fetchone()
+            else:
+                cur.execute(f"SELECT id, sekcja, real_start, real_stop, nr_partii, tonaz_rzeczywisty FROM {table_plan} WHERE zasyp_id = %s AND COALESCE(is_deleted, 0) = 0 LIMIT 1", (order_row['id'],))
+                paired_row = cur.fetchone()
+
+            win_start, win_end = TraceabilityService._resolve_order_window(order_row, paired_row)
+            lookback_start = win_start - timedelta(days=max(1, int(lookback_days or 60)))
+
+            # Produced pallets summary for this order (or paired workowanie order)
+            plan_ids = [order_row['id']] + ([paired_row['id']] if paired_row else [])
+            placeholders = ','.join(['%s'] * len(plan_ids))
+            produced_pallets = []
+            try:
+                cur.execute(
+                    f"""
+                    SELECT nr_palety, COALESCE(waga_potwierdzona, waga, 0) AS waga, status, data_dodania
+                    FROM {table_pal}
+                    WHERE plan_id IN ({placeholders})
+                    ORDER BY id ASC
+                    """,
+                    tuple(plan_ids),
                 )
-                pallets.extend(cursor.fetchall())
-                
-            return {
-                "deliveries": parsed_deliveries,
-                "consumptions": consumptions,
-                "plans": plans,
-                "pallets": pallets
+                for p in cur.fetchall():
+                    produced_pallets.append({
+                        'nr_palety': p.get('nr_palety') or '',
+                        'waga': float(p.get('waga') or 0),
+                        'status': p.get('status') or '',
+                        'data_dodania': _fmt_dt(p.get('data_dodania')),
+                    })
+            except Exception:
+                produced_pallets = []
+
+            by_sscc, parent_sscc, by_batch = TraceabilityService._build_delivery_indexes(cur)
+
+            tank_results = []
+            for tank_code in tanks:
+                # Query both magazyn_agro_ruch and magazyn_ruch for PRODUKCJA movements on this tank
+                cur.execute(
+                    """
+                    SELECT src, id, surowiec_id, nazwa, nr_palety, nr_partii, data_produkcji, data_przydatnosci,
+                           typ_opakowania, ilosc, autor_login, autor_data, plan_id, komentarz
+                    FROM (
+                        SELECT 'AGRO' AS src, r.id, r.surowiec_id,
+                               COALESCE(s.nazwa, r.surowiec_nazwa, '') AS nazwa,
+                               COALESCE(s.nr_palety, '') AS nr_palety,
+                               COALESCE(NULLIF(r.nr_partii, ''), s.nr_partii, '') AS nr_partii,
+                               COALESCE(r.data_produkcji, s.data_produkcji) AS data_produkcji,
+                               COALESCE(r.data_przydatnosci, s.data_przydatnosci) AS data_przydatnosci,
+                               COALESCE(NULLIF(r.typ_opakowania, ''), s.typ_opakowania, '') AS typ_opakowania,
+                               ABS(COALESCE(r.ilosc, 0)) AS ilosc,
+                               COALESCE(r.autor_login, '') AS autor_login,
+                               r.autor_data,
+                               r.plan_id,
+                               COALESCE(r.komentarz, '') AS komentarz
+                        FROM magazyn_agro_ruch r
+                        LEFT JOIN magazyn_surowce s ON s.id = r.surowiec_id
+                        WHERE UPPER(REPLACE(REPLACE(COALESCE(r.zbiornik, ''), ' ', ''), '-', '')) = %s
+                          AND r.typ_ruchu = 'PRODUKCJA'
+                          AND COALESCE(r.status, 'POTWIERDZONE') <> 'ANULOWANE'
+                          AND r.autor_data >= %s AND r.autor_data <= %s
+                        UNION ALL
+                        SELECT 'PSD' AS src, r.id, r.surowiec_id,
+                               COALESCE(s.nazwa, r.surowiec_nazwa, '') AS nazwa,
+                               COALESCE(s.nr_palety, '') AS nr_palety,
+                               COALESCE(NULLIF(r.nr_partii, ''), s.nr_partii, '') AS nr_partii,
+                               COALESCE(r.data_produkcji, s.data_produkcji) AS data_produkcji,
+                               COALESCE(r.data_przydatnosci, s.data_przydatnosci) AS data_przydatnosci,
+                               COALESCE(NULLIF(r.typ_opakowania, ''), s.typ_opakowania, '') AS typ_opakowania,
+                               ABS(COALESCE(r.ilosc, 0)) AS ilosc,
+                               COALESCE(r.autor_login, '') AS autor_login,
+                               r.autor_data,
+                               r.plan_id,
+                               COALESCE(r.komentarz, '') AS komentarz
+                        FROM magazyn_ruch r
+                        LEFT JOIN magazyn_surowce s ON s.id = r.surowiec_id
+                        WHERE UPPER(REPLACE(REPLACE(COALESCE(r.zbiornik, ''), ' ', ''), '-', '')) = %s
+                          AND r.typ_ruchu = 'PRODUKCJA'
+                          AND COALESCE(r.status, 'POTWIERDZONE') <> 'ANULOWANE'
+                          AND r.autor_data >= %s AND r.autor_data <= %s
+                    ) combined
+                    ORDER BY autor_data DESC, id DESC
+                    """,
+                    (tank_code, lookback_start, win_end, tank_code, lookback_start, win_end),
+                )
+                all_moves = cur.fetchall()
+
+                # Separate movements during the order window vs most recent carry-over before window_start
+                during_moves = []
+                before_moves = []
+                for m in all_moves:
+                    dt = m.get('autor_data')
+                    if m.get('plan_id') in plan_ids or (isinstance(dt, datetime) and win_start <= dt <= win_end):
+                        during_moves.append(m)
+                    elif isinstance(dt, datetime) and dt < win_start:
+                        before_moves.append(m)
+
+                selected_moves = []
+                # Include the last pallet loaded onto the tank BEFORE the order started (carry-over)
+                if before_moves:
+                    selected_moves.append((before_moves[0], 'Zasypany przed zleceniem (na zbiorniku)'))
+                # Include all pallets loaded DURING the order (chronological)
+                for m in reversed(during_moves):
+                    selected_moves.append((m, 'Wydano w trakcie zlecenia'))
+
+                pallets_out = []
+                seen_keys = set()
+                for m, phase_label in selected_moves:
+                    sscc = _norm_sscc(m.get('nr_palety'))
+                    dedup_key = (sscc or f"ID:{m.get('surowiec_id')}:{m.get('id')}", m.get('autor_data'))
+                    if dedup_key in seen_keys:
+                        continue
+                    seen_keys.add(dedup_key)
+
+                    sup = TraceabilityService._resolve_supplier(
+                        sscc, m.get('nazwa'), m.get('nr_partii'), by_sscc, parent_sscc, by_batch
+                    )
+                    pallets_out.append({
+                        'zbiornik': tank_code,
+                        'surowiec': m.get('nazwa') or '—',
+                        'nr_palety': sscc or 'Brak SSCC',
+                        'nr_partii': m.get('nr_partii') or '—',
+                        'data_produkcji': _fmt_date(m.get('data_produkcji')) or '—',
+                        'data_przydatnosci': _fmt_date(m.get('data_przydatnosci')) or '—',
+                        'ilosc_kg': round(float(m.get('ilosc') or 0), 2),
+                        'data_wydania': _fmt_dt(m.get('autor_data')) or '—',
+                        'operator': m.get('autor_login') or '—',
+                        'etap': phase_label,
+                        'dostawca': sup['dostawca'] or '—',
+                        'nr_dostawy': sup['nr_dostawy'] or '—',
+                        'data_dostawy': sup['data_dostawy'] or '—',
+                        'dopasowanie_dostawcy': sup['dopasowanie'],
+                    })
+
+                tank_results.append({
+                    'zbiornik': tank_code,
+                    'count': len(pallets_out),
+                    'pallets': pallets_out,
+                })
+
+            order_summary = {
+                'id': order_row['id'],
+                'linia': line_up,
+                'data_planu': _fmt_date(order_row.get('data_planu')),
+                'sekcja': order_row.get('sekcja') or '',
+                'produkt': order_row.get('produkt') or '',
+                'status': order_row.get('status') or '',
+                'tonaz': float(order_row.get('tonaz') or 0),
+                'tonaz_rzeczywisty': float(order_row.get('tonaz_rzeczywisty') or 0),
+                'nr_partii': order_row.get('nr_partii') or (paired_row.get('nr_partii') if paired_row else '') or '—',
+                'termin_przydatnosci': str(order_row.get('termin_przydatnosci') or '—'),
+                'data_produkcji': _fmt_date(order_row.get('data_produkcji') or order_row.get('data_planu')),
+                'window_start': _fmt_dt(win_start),
+                'window_end': _fmt_dt(win_end),
+                'produced_pallets_count': len(produced_pallets),
+                'produced_pallets_kg': round(sum(p['waga'] for p in produced_pallets), 2),
+                'produced_pallets': produced_pallets,
+            }
+
+            return True, 'OK', {
+                'order': order_summary,
+                'tanks': tank_results,
+                'generated_at': datetime.now().strftime('%d.%m.%Y %H:%M'),
             }
         finally:
-            cursor.close()
             conn.close()
