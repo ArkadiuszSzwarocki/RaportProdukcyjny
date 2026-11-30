@@ -40,6 +40,7 @@ def test_dodaj_dosypke_success(client):
          patch('app.core.contexts.inject_role_permissions', return_value={
              'role_has_access': lambda page: page == 'agro.zasyp',
              'role_is_readonly': lambda page: False}), \
+         patch('app.services.tank_validation_service.TankValidationService.get_material_tank_map', return_value={}), \
          patch('app.blueprints.production.dosypki.sync_dosypka_notifications'):
 
         resp = client.post('/dodaj_dosypke', data={

@@ -353,10 +353,10 @@ def raport_palet_daily():
 @agro_warehouse_bp.route('/agro/traceability')
 @login_required
 def traceability_page():
-    from app.services.traceability_service import TraceabilityService
+    from app.services.quick_traceability_service import QuickTraceabilityService
     linia = request.args.get('linia', 'AGRO').upper()
-    orders = TraceabilityService.list_orders(linia=linia, limit=120)
-    available_tanks = TraceabilityService.get_available_tanks()
+    orders = QuickTraceabilityService.list_orders(linia=linia, limit=120)
+    available_tanks = QuickTraceabilityService.get_available_tanks()
     return render_template(
         'agro_warehouse/traceability.html',
         linia=linia,
@@ -369,24 +369,24 @@ def traceability_page():
 @agro_warehouse_bp.route('/agro/api/traceability/orders', methods=['GET'])
 @login_required
 def api_traceability_orders():
-    from app.services.traceability_service import TraceabilityService
+    from app.services.quick_traceability_service import QuickTraceabilityService
     linia = request.args.get('linia', 'AGRO').upper()
     query = request.args.get('q', '')
     limit = int(request.args.get('limit', 120) or 120)
-    orders = TraceabilityService.list_orders(linia=linia, query=query, limit=limit)
+    orders = QuickTraceabilityService.list_orders(linia=linia, query=query, limit=limit)
     return jsonify({'success': True, 'orders': orders})
 
 
 @agro_warehouse_bp.route('/agro/api/traceability/search', methods=['POST'])
 @login_required
 def api_traceability_search():
-    from app.services.traceability_service import TraceabilityService
+    from app.services.quick_traceability_service import QuickTraceabilityService
     data = request.get_json(silent=True) or {}
     order_id = data.get('order_id')
     tanks = data.get('tanks') or ''
     linia = data.get('linia', 'AGRO').upper()
     lookback_days = int(data.get('lookback_days') or 60)
-    ok, msg, payload = TraceabilityService.trace_order_tanks(
+    ok, msg, payload = QuickTraceabilityService.trace_order_tanks(
         order_id=order_id,
         raw_tanks=tanks,
         linia=linia,
