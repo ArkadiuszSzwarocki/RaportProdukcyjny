@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Raport Produkcji PSD - {{ data_planu }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pallet_report_foil_loss.css') }}">
     <style>
         :root {
             --primary: #2c3e50;
@@ -432,12 +433,8 @@
                         <br><span style="font-size: 0.75em; color: #999;">(z rolek)</span>
                     {% endif %}
                 </div>
-                <div>
-                    <span style="color: #666; font-size: 0.9em;">Różnica / Strata (odpad):</span><br>
-                    <strong style="color: red; font-size: 1.25em;">
-                        {{ strata }} szt.
-                    </strong>
-                </div>
+                {% set report_line = 'PSD' %}
+                {% include 'includes/_pallet_report_foil_loss_cell.html' %}
                 <div>
                     <span style="color: #666; font-size: 0.9em;">Odrzuty na przesiewaczu:</span><br>
                     <strong style="color: red; font-size: 1.25em;">
@@ -513,5 +510,8 @@
             }catch(e){ console.error('changeReportDate error', e); }
         }
     </script>
+    {% if is_masteradmin %}
+    <script src="{{ url_for('static', filename='js/pallet_report_foil_loss.js') }}"></script>
+    {% endif %}
 </body>
 </html>

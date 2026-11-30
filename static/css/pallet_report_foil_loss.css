@@ -1,0 +1,98 @@
+.foil-loss-label {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.foil-loss-display-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.foil-loss-value {
+    color: #dc2626;
+    font-size: 1.25em;
+}
+
+.foil-loss-badge {
+    font-size: 0.72em;
+    font-weight: 700;
+    color: #1d4ed8;
+    background: #dbeafe;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+
+.foil-loss-edit-btn {
+    padding: 2px 8px;
+    font-size: 0.78em;
+    font-weight: 600;
+    color: #1e293b;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.foil-loss-edit-btn:hover {
+    background: #f1f5f9;
+}
+
+.foil-loss-editor {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.foil-loss-editor[hidden] {
+    display: none;
+}
+
+.foil-loss-input {
+    width: 88px;
+    padding: 4px 6px;
+    border: 1px solid #94a3b8;
+    border-radius: 5px;
+    font-size: 0.9em;
+}
+
+.foil-loss-save-btn {
+    padding: 4px 10px;
+    font-size: 0.8em;
+    font-weight: 700;
+    color: #ffffff;
+    background: #16a34a;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.foil-loss-reset-btn,
+.foil-loss-cancel-btn {
+    padding: 4px 8px;
+    font-size: 0.8em;
+    font-weight: 600;
+    color: #334155;
+    background: #e2e8f0;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.foil-loss-status {
+    margin-top: 4px;
+    font-size: 0.78em;
+    color: #475569;
+}
+
+.foil-loss-status--err {
+    color: #b91c1c;
+}
+
+.foil-loss-status--ok {
+    color: #15803d;
+}

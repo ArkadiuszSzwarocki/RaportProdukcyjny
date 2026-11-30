@@ -293,14 +293,20 @@ class AcceptanceService:
                 difference_snapshot = None
                 return_document_id = None
                 if accepted_quantity is not None:
+                    from app.services.magazyn_dostawy.production_return_difference import (
+                        is_production_station_return,
+                    )
                     from app.services.magazyn_dostawy.receipt_difference import receipt_quantity, prepare_difference
                     qty, difference = receipt_quantity(declared_qty, accepted_quantity, quantity_reason)
                     if difference:
                         return_source = source_spot
                         if is_external:
                             return_source = str(dostawa.get('strefa_przyjec') or 'RAMPA').strip().upper()
-                        difference_snapshot = prepare_difference(cursor, dostawa, target, physical_table,
-                                                                 nr_palety, declared_qty, difference, return_source)
+                        if not is_production_station_return(target, return_source):
+                            difference_snapshot = prepare_difference(
+                                cursor, dostawa, target, physical_table,
+                                nr_palety, declared_qty, difference, return_source,
+                            )
 
                 if is_opk_pkg:
                     if not is_external:
@@ -420,10 +426,24 @@ class AcceptanceService:
                 target['data_przydatnosci'] = data_przydatnosci
 
                 if difference:
-                    from app.services.magazyn_dostawy.receipt_difference import create_difference
-                    return_document_id = create_difference(cursor, conn, dostawa, target, physical_table,
-                        difference_snapshot, return_source, lokalizacja, declared_qty, qty, difference,
-                        str(quantity_reason).strip(), login, p_type)
+                    from app.services.magazyn_dostawy.production_return_difference import (
+                        is_production_station_return,
+                        record_production_return_difference,
+                    )
+                    if is_production_station_return(target, return_source):
+                        record_production_return_difference(
+                            cursor, target, dostawa, pallet_id, nr_palety,
+                            product_name, return_source, lokalizacja,
+                            declared_qty, qty, difference,
+                            str(quantity_reason).strip(), login,
+                        )
+                    else:
+                        from app.services.magazyn_dostawy.receipt_difference import create_difference
+                        return_document_id = create_difference(
+                            cursor, conn, dostawa, target, physical_table,
+                            difference_snapshot, return_source, lokalizacja, declared_qty, qty, difference,
+                            str(quantity_reason).strip(), login, p_type,
+                        )
 
                 # Zwalniamy blokadę dla przyjętej palety źródłowej i nowej palety (dla obu linii PSD i AGRO)
                 PalletLockManager.set_pallets_blocked(cursor, [target], 0, exclude_delivery_id=dostawa_id)
@@ -455,8 +475,16 @@ class AcceptanceService:
                 action_name = 'PRZYJECIE_ZWROT' if is_return else 'PRZYJECIE'
                 comment_text = f"Przyjęcie zwrotu z produkcji: {product_name} na {lokalizacja}" if is_return else f"Przyjęcie z dostawy: {product_name}, partia: {nr_partii}"
                 if difference:
-                    comment_text += (f"; wydano {declared_qty:g}, przyjęto {qty:g}, różnica {difference:g}; "
-                                     f"zwrot {return_document_id}; powód: {quantity_reason}")
+                    if return_document_id:
+                        comment_text += (
+                            f"; wydano {declared_qty:g}, przyjęto {qty:g}, różnica {difference:g}; "
+                            f"zwrot {return_document_id}; powód: {quantity_reason}"
+                        )
+                    else:
+                        comment_text += (
+                            f"; deklarowano {declared_qty:g}, przyjęto {qty:g}, "
+                            f"rozliczono w zużyciu stacji {return_source}: {difference:g}; powód: {quantity_reason}"
+                        )
                 if target.get('return_approval_login'):
                     comment_text = (f"Zatwierdzenie zwrotu różnicy: {qty:g}; paleta źródłowa {target.get('return_parent_sscc')}; "
                                     f"dokument źródłowy {target.get('return_origin_doc_id')}; {target.get('return_reason')}")

@@ -111,6 +111,13 @@ def create_difference(cursor, connection, document, item, table, snapshot, sourc
 def difference_note(item):
     if not item.get('unaccepted_quantity'):
         return ''
+    if item.get('production_consumed_difference') or not item.get('return_document_id'):
+        station = item.get('production_station') or item.get('sourceSpot') or 'PRODUKCJA'
+        return (
+            f"Wydano: {item.get('original_quantity')}; przyjęto: {item.get('accepted_quantity')}; "
+            f"zużyto na stacji {station}: {item.get('unaccepted_quantity')}. "
+            f"Powód: {item.get('quantity_reason', '')}"
+        )
     return (f"Wydano: {item.get('original_quantity')}; przyjęto: {item.get('accepted_quantity')}; "
             f"nie przyjęto: {item.get('unaccepted_quantity')}. "
             f"Zwrot: {item.get('return_document_id')}. Powód: {item.get('quantity_reason', '')}")

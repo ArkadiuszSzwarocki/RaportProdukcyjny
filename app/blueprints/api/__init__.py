@@ -11,6 +11,7 @@ from .mes_erp_routes import register_api_mes_erp_routes
 from .scanner_sync import register_api_scanner_sync_routes
 from .machine_telemetry import register_api_machine_telemetry_routes
 from .warehouse_3d import register_api_warehouse_3d_routes
+from .pallet_report_foil_loss import register_api_pallet_report_foil_loss_routes
 from flask import Blueprint
 
 api_bp = Blueprint('api', __name__)
@@ -27,6 +28,7 @@ register_api_mes_erp_routes(api_bp)
 register_api_scanner_sync_routes(api_bp)
 register_api_machine_telemetry_routes(api_bp)
 register_api_warehouse_3d_routes(api_bp)
+register_api_pallet_report_foil_loss_routes(api_bp)
 
 
 

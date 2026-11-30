@@ -1,0 +1,21 @@
+{% set loss_override = item.plan.foil_loss_override if item.plan is mapping else none %}
+{% set displayed_strata = loss_override.strata_szt if loss_override is not none else strata %}
+<div data-foil-loss-box data-linia="{{ report_line }}" data-plan-id="{{ item.plan.work_id }}" data-auto-value="{{ strata }}">
+    <span class="foil-loss-label">Różnica / Strata (odpad):</span><br>
+    <span class="foil-loss-display-row">
+        <strong class="foil-loss-value" data-foil-loss-value>{{ displayed_strata }} szt.</strong>
+        <span class="foil-loss-badge no-print" data-foil-loss-badge {% if loss_override is none %}hidden{% endif %}>korekta</span>
+        {% if is_masteradmin %}
+        <button type="button" class="foil-loss-edit-btn no-print" data-foil-loss-action="open">Edytuj</button>
+        {% endif %}
+    </span>
+    {% if is_masteradmin %}
+    <div class="foil-loss-editor no-print" data-foil-loss-editor hidden>
+        <input type="number" step="1" class="foil-loss-input" data-foil-loss-input value="{{ displayed_strata }}" aria-label="Strata folii (szt.)">
+        <button type="button" class="foil-loss-save-btn" data-foil-loss-action="save">Zapisz</button>
+        <button type="button" class="foil-loss-reset-btn" data-foil-loss-action="reset" title="Przywróć automatyczne wyliczenie ({{ strata }} szt.)">Auto</button>
+        <button type="button" class="foil-loss-cancel-btn" data-foil-loss-action="cancel">Anuluj</button>
+    </div>
+    <div class="foil-loss-status no-print" data-foil-loss-status></div>
+    {% endif %}
+</div>
