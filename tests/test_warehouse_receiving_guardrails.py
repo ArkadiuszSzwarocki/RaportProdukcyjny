@@ -21,8 +21,9 @@ pytestmark = pytest.mark.require_db
 def authorized_stock_operator(app):
     """Business-service tests run with an explicit authorized stock operator."""
     from flask import session
-    session.update(zalogowany=True, rola='masteradmin', grupa='ALL')
-    yield
+    with app.test_request_context():
+        session.update(zalogowany=True, rola='masteradmin', grupa='ALL')
+        yield
 
 
 @pytest.mark.parametrize('table,kind', [
