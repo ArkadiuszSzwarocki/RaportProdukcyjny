@@ -79,7 +79,97 @@ def _requested_pallets(payload):
     return result
 
 
-def _load_authoritative_label(cursor, pallet_ref, line_hint=''):
+def _load_delivery_pallet_label(cursor, pallet_ref, dostawa_id=None, line_hint=''):
+    """Load an authoritative label from pending/recorded magazyn_dostawy items."""
+    import json
+
+    ref_norm = str(pallet_ref or '').strip().upper()
+    if not ref_norm:
+        return None
+
+    rows = []
+    try:
+        if dostawa_id:
+            cursor.execute(
+                'SELECT id, linia, items FROM magazyn_dostawy WHERE id = %s LIMIT 1',
+                (str(dostawa_id).strip(),),
+            )
+            row = cursor.fetchone()
+            if row:
+                rows.append(row)
+        if not rows:
+            cursor.execute(
+                'SELECT id, linia, items FROM magazyn_dostawy '
+                'WHERE items LIKE %s ORDER BY data_utworzenia DESC LIMIT 10',
+                (f'%{pallet_ref}%',),
+            )
+            rows = cursor.fetchall() or []
+    except Exception:
+        return None
+
+    for row in rows:
+        raw_items = row.get('items') if isinstance(row, dict) else None
+        if not raw_items:
+            continue
+        try:
+            items = json.loads(raw_items) if isinstance(raw_items, str) else raw_items
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(items, list):
+            continue
+
+        row_line = str((row.get('linia') if isinstance(row, dict) else '') or '').strip().upper()
+        resolved_line = row_line if row_line in ('PSD', 'AGRO') else (
+            line_hint if line_hint in ('PSD', 'AGRO') else None
+        )
+
+        for item in items:
+            if not isinstance(item, dict) or item.get('rejected'):
+                continue
+            cand_refs = [
+                str(item.get('nr_palety') or '').strip().upper(),
+                str(item.get('sourcePalletNo') or '').strip().upper(),
+            ]
+            if ref_norm not in cand_refs:
+                continue
+
+            raw_qty = item.get('netWeight')
+            if raw_qty in (None, ''):
+                raw_qty = item.get('quantity')
+            if raw_qty in (None, ''):
+                raw_qty = item.get('unitsPerPallet')
+            try:
+                qty = float(str(raw_qty).replace(',', '.')) if raw_qty not in (None, '') else 0.0
+            except (TypeError, ValueError):
+                qty = 0.0
+
+            pkg_form = str(item.get('packageForm') or '').strip().lower()
+            unit_raw = str(item.get('unit') or '').strip().lower()
+            is_pkg = pkg_form in ('packaging', 'tasma', 'taśma', 'karton') or unit_raw in ('szt', 'szt.')
+
+            nr_val = str(item.get('nr_palety') or item.get('sourcePalletNo') or pallet_ref).strip()
+            prod_date = str(item.get('data_produkcji') or '')[:10] or '---'
+            exp_date = str(item.get('data_przydatnosci') or '')[:10] or '---'
+
+            return {
+                'nr_palety': nr_val,
+                'nrPalety': nr_val,
+                'nazwa': str(item.get('productName') or 'Brak nazwy').strip(),
+                'ilosc': qty,
+                'jednostka': 'szt.' if is_pkg else 'kg',
+                'partia': str(item.get('nr_partii') or '---').strip(),
+                'nr_partii': str(item.get('nr_partii') or '---').strip(),
+                'data': prod_date,
+                'data_produkcji': prod_date,
+                'termin': exp_date,
+                'data_przydatnosci': exp_date,
+                'typ': 'OPAKOWANIE' if is_pkg else 'SUROWIEC',
+                'linia': resolved_line,
+            }
+    return None
+
+
+def _load_authoritative_label(cursor, pallet_ref, line_hint='', dostawa_id=None):
     """Load a pallet label from DB instead of trusting browser-provided fields."""
     candidates = []
     for line in (line_hint, 'PSD', 'AGRO'):
@@ -96,7 +186,8 @@ def _load_authoritative_label(cursor, pallet_ref, line_hint=''):
             if not data.get('linia'):
                 data['linia'] = line
             return data
-    return None
+
+    return _load_delivery_pallet_label(cursor, pallet_ref, dostawa_id=dostawa_id, line_hint=line_hint)
 
 
 def secure_reprint_labels():
@@ -129,8 +220,13 @@ def secure_reprint_labels():
 
         authoritative = []
         missing = []
+        dostawa_id = str(payload.get('dostawa_id') or '').strip() or None
         for pallet_ref, line_hint in pallet_refs:
-            label_data = _load_authoritative_label(cursor, pallet_ref, line_hint)
+            label_data = (
+                _load_authoritative_label(cursor, pallet_ref, line_hint, dostawa_id=dostawa_id)
+                if dostawa_id
+                else _load_authoritative_label(cursor, pallet_ref, line_hint)
+            )
             if label_data:
                 from app.core.production_permissions import _page_allowed
                 actual_hall = str(label_data.get('linia') or '').upper()

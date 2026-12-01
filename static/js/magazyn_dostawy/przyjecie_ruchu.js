@@ -181,7 +181,7 @@ async function cancelTransferOrder(dostawaId, orderRef) {
     try {
         const res = await fetch(`/magazyn-dostawy/api/anuluj/${encodeURIComponent(dostawaId)}`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'}
+            headers: { 'Content-Type': 'application/json' }
         });
         const data = await res.json();
         if (!data.success) {
@@ -281,7 +281,7 @@ async function confirmAcceptWithPrinter() {
     try {
         const res = await fetch(`/magazyn-dostawy/api/przyjmij-pozycje/${encodeURIComponent(config.dostawaId)}`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 item_id: itemId,
                 accepted_quantity: qty,
@@ -348,7 +348,7 @@ function syncSelectedPrinter(printerId) {
     if (!printerId) return;
     try {
         localStorage.setItem('selected_warehouse_printer', printerId);
-    } catch (e) {}
+    } catch (e) { }
 
     const bulkSelect = document.getElementById('bulk_print_printer');
     if (bulkSelect && bulkSelect.value !== printerId) bulkSelect.value = printerId;
@@ -365,7 +365,7 @@ function initDefaultPrinterSelection() {
     let savedPrinter = '';
     try {
         savedPrinter = localStorage.getItem('selected_warehouse_printer') || '';
-    } catch (e) {}
+    } catch (e) { }
 
     const bulkSelect = document.getElementById('bulk_print_printer');
     let fallbackPrinter = '';
@@ -426,6 +426,8 @@ async function reprintLabel(btnElement, idx, nrPalety, productName, batch, dateP
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                dostawa_id: config.dostawaId,
+                linia: config.linia,
                 nr_palety: nrPalety,
                 printer_id: printerId,
                 product_name: productName,
@@ -518,6 +520,8 @@ async function preprintLabel(btnElement, idx, nrPalety, productName, qty, pType)
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                dostawa_id: config.dostawaId,
+                linia: config.linia,
                 nr_palety: nrPaletyValue,
                 printer_id: printerId,
                 product_name: safeName,
@@ -605,6 +609,8 @@ async function printAllPendingLabels() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                dostawa_id: config.dostawaId,
+                linia: config.linia,
                 printer_id: printerId,
                 copies: 2,
                 items: validItems
@@ -631,7 +637,7 @@ async function rejectItem(itemId, idx) {
     const btn = document.getElementById(`btn_${idx}`);
     const rejectBtn = document.getElementById(`reject_btn_${idx}`);
     const reason = await (typeof AppDialog !== 'undefined' && typeof AppDialog.prompt === 'function'
-        ? AppDialog.prompt('Powód odrzucenia pozycji:', 'Brak palety do przyjęcia') 
+        ? AppDialog.prompt('Powód odrzucenia pozycji:', 'Brak palety do przyjęcia')
         : Promise.resolve(prompt('Powód odrzucenia pozycji:', 'Brak palety do przyjęcia')));
 
     if (reason === null) return;
@@ -645,7 +651,7 @@ async function rejectItem(itemId, idx) {
     try {
         const res = await fetch(`/magazyn-dostawy/api/odrzuc-pozycje/${encodeURIComponent(config.dostawaId)}`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 item_id: itemId,
                 reason: String(reason || '').trim(),

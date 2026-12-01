@@ -166,3 +166,75 @@ def test_prepare_pallet_label_data_sur_material():
     assert label['typ'] == 'SUROWIEC'
     assert label['jednostka'] == 'kg'
 
+
+@patch('app.core.logistics_permissions.get_db_connection')
+@patch('app.core.legacy_print_hardening.prepare_pallet_label_data', return_value=None)
+@patch('app.core.legacy_print_hardening.get_db_connection')
+def test_dodruk_etykiet_batch_from_pending_delivery(mock_db, _mock_prepare, mock_perm_db, app_client, mock_print_boundary):
+    """Bulk printing labels for a pending delivery falls back to authoritative magazyn_dostawy rows."""
+    perm_conn = MagicMock()
+    perm_conn.cursor.return_value.fetchone.return_value = {'linia': 'AGRO'}
+    mock_perm_db.return_value = perm_conn
+    delivery_items = [
+        {
+            'nr_palety': 'SUR000001780000000001',
+            'productName': 'Laktoza',
+            'nr_partii': 'LOT-A1',
+            'data_produkcji': '2026-12-01',
+            'data_przydatnosci': '2027-12-01',
+            'netWeight': 1000,
+            'packageForm': 'bigbag',
+        },
+        {
+            'nr_palety': 'SUR000001780000000002',
+            'productName': 'Laktoza',
+            'nr_partii': 'LOT-A2',
+            'data_produkcji': '2026-12-01',
+            'data_przydatnosci': '2027-12-01',
+            'netWeight': 950,
+            'packageForm': 'bigbag',
+        },
+    ]
+    mock_conn = MagicMock()
+    mock_cursor = MagicMock()
+    mock_cursor.fetchone.side_effect = [
+        {'id': 1, 'ip': '192.168.1.100', 'nazwa': 'Zebra_Magazyn'},
+        {'id': 'dost-123', 'linia': 'AGRO', 'items': json.dumps(delivery_items)},
+        {'id': 'dost-123', 'linia': 'AGRO', 'items': json.dumps(delivery_items)},
+    ]
+    mock_conn.cursor.return_value = mock_cursor
+    mock_db.return_value = mock_conn
+
+    res = app_client.post('/magazyn-dostawy/api/dodruk-etykiet', json={
+        'dostawa_id': 'dost-123',
+        'linia': 'AGRO',
+        'printer_id': 1,
+        'copies': 2,
+        'items': [
+            {'nr_palety': 'SUR000001780000000001'},
+            {'nr_palety': 'SUR000001780000000002'},
+        ],
+    })
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data['success'] is True
+    assert data['count'] == 2
+    assert mock_print_boundary.queue_print_job.call_count == 2
+    first_label = mock_print_boundary.build_pallet_label_zpl.call_args_list[0].args[0]
+    assert first_label['nazwa'] == 'Laktoza'
+    assert first_label['partia'] == 'LOT-A1'
+    assert first_label['ilosc'] == 1000.0
+
+
+def test_przyjecie_ruchu_template_has_valid_jinja_config():
+    """Ensure przyjecie_ruchu.html has no split '{ {' Jinja delimiters breaking bulk print config."""
+    from pathlib import Path
+    from jinja2 import Environment
+
+    template_path = Path(__file__).resolve().parents[1] / 'templates' / 'magazyn_dostawy' / 'przyjecie_ruchu.html'
+    source = template_path.read_text(encoding='utf-8')
+    assert '{ {' not in source
+    assert '} }' not in source
+    Environment().parse(source)
+
+
