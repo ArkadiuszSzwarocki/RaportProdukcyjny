@@ -203,11 +203,27 @@ def _append_error(message):
             _latest_machine_data["recent_errors"] = _latest_machine_data["recent_errors"][-_RECENT_ERRORS_LIMIT:]
 
 
+def _persist_shared_state(*, force: bool = False) -> None:
+    """Persist a snapshot of local MQTT state to MySQL for cross-worker sync."""
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return
+    try:
+        from app.services.machine_telemetry_state_command import (
+            MachineTelemetryStateCommand,
+        )
+        with _data_lock:
+            snapshot = deepcopy(_latest_machine_data)
+        MachineTelemetryStateCommand.persist_snapshot(snapshot, force=force)
+    except Exception:
+        pass
+
+
 def on_connect(client, userdata, flags, rc, properties=None):
     if rc == 0:
         with _data_lock:
             _latest_machine_data["broker_connected"] = True
             _latest_machine_data["broker_connected_at"] = time.time()
+        _persist_shared_state(force=True)
         print("[MQTT-SERVER] POLACZONO z HiveMQ Cloud")
         for topic in _SUBSCRIBE_TOPICS:
             try:
@@ -226,6 +242,7 @@ def on_connect(client, userdata, flags, rc, properties=None):
     else:
         with _data_lock:
             _latest_machine_data["broker_connected"] = False
+        _persist_shared_state(force=True)
         err_msg = f"connect failed, rc={rc}"
         print(f"[MQTT-SERVER] Blad polaczenia, kod: {rc}")
         _append_error(err_msg)
@@ -234,6 +251,7 @@ def on_connect(client, userdata, flags, rc, properties=None):
 def on_disconnect(client, userdata, disconnect_flags=None, rc=None, properties=None):
     with _data_lock:
         _latest_machine_data["broker_connected"] = False
+    _persist_shared_state(force=True)
     if rc not in (0, None):
         _append_error(f"mqtt disconnected rc={rc}")
 
@@ -485,6 +503,8 @@ def on_message(client, userdata, msg):
                 elif not is_emptying_now and "oproznianie_snapshot" in _latest_machine_data:
                     del _latest_machine_data["oproznianie_snapshot"]
 
+        _persist_shared_state(force=False)
+
     except Exception as exc:
         _append_error(f"on_message exception: {exc}")
 
@@ -500,41 +520,53 @@ def _run_mqtt_client():
     mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or "4a85c6c2e2d343e8b6798f1124ffe230.s1.eu.hivemq.cloud"
     mqtt_port = _safe_env_int("MQTT_BROKER_PORT", 8883)
     mqtt_username = (os.getenv("MQTT_BROKER_USERNAME") or "").strip() or "Lstech"
-    mqtt_password = _get_required_mqtt_password()
-
-    client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
-    global _active_mqtt_client
-    _active_mqtt_client = client
-    
-    if mqtt_username:
-        client.username_pw_set(mqtt_username, mqtt_password)
-    if mqtt_port == 8883:
-        client.tls_set()
-
-    client.on_connect = on_connect
-    client.on_disconnect = on_disconnect
-    client.on_message = on_message
 
     while not _stop_event.is_set():
         try:
-            print(f"[MQTT-SERVER] Proba polaczenia z {mqtt_host}:{mqtt_port}...")
+            mqtt_password = _get_required_mqtt_password()
+        except Exception as exc:
+            print(f"[MQTT-SERVER] Waiting for MQTT password configuration: {exc}. Retry in 15s...")
+            _append_error(f"mqtt credentials retry: {exc}")
+            time.sleep(15)
+            continue
+
+        client_id = f"rp-mqtt-{os.getpid()}-{int(time.time()) % 100000}"
+        client = mqtt.Client(
+            callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+            client_id=client_id,
+        )
+        global _active_mqtt_client
+        _active_mqtt_client = client
+
+        if mqtt_username:
+            client.username_pw_set(mqtt_username, mqtt_password)
+        if mqtt_port == 8883:
+            client.tls_set()
+
+        client.on_connect = on_connect
+        client.on_disconnect = on_disconnect
+        client.on_message = on_message
+
+        try:
+            print(f"[MQTT-SERVER] Proba polaczenia z {mqtt_host}:{mqtt_port} (client_id={client_id})...")
             client.connect(mqtt_host, mqtt_port, 60)
             client.loop_forever()
         except Exception as exc:
             with _data_lock:
                 _latest_machine_data["broker_connected"] = False
+            _persist_shared_state(force=True)
             print(f"[MQTT-SERVER] Wyjatek: {exc}. Reconnect za 10s...")
             _append_error(f"mqtt reconnect loop exception: {exc}")
             time.sleep(10)
 
 
-def start_mqtt_bridge():
+def start_mqtt_bridge(allow_deferred_credentials: bool = False):
     global _mqtt_thread
     if _mqtt_thread is not None and _mqtt_thread.is_alive():
         return
-    # Validate secrets synchronously so the caller gets a clear startup error
-    # instead of a silently failing background thread.
-    _get_required_mqtt_password()
+    if not allow_deferred_credentials:
+        # Validate secrets synchronously so direct callers get a clear startup error.
+        _get_required_mqtt_password()
     _mqtt_thread = threading.Thread(target=_run_mqtt_client, daemon=True, name="mqtt-bridge")
     _mqtt_thread.start()
     print("[MQTT-SERVER] Mostek MQTT uruchomiony w tle.")
@@ -549,7 +581,34 @@ def get_latest_data():
             data.update(_test_counter_data)
             data['simulated'] = True
             data['last_update'] = time.time()
-        return data
+            return data
+
+    if not os.getenv("PYTEST_CURRENT_TEST"):
+        try:
+            from app.services.machine_telemetry_state_queries import (
+                MachineTelemetryStateQueries,
+            )
+            shared = MachineTelemetryStateQueries.get_shared_snapshot()
+            if isinstance(shared, dict):
+                local_ts = float(data.get("last_update") or 0.0)
+                shared_ts = float(shared.get("last_update") or 0.0)
+                local_connected = bool(data.get("broker_connected", False))
+                shared_connected = bool(shared.get("broker_connected", False))
+                local_msgs = int(data.get("messages_total") or 0)
+                shared_msgs = int(shared.get("messages_total") or 0)
+                if (
+                    shared_ts > local_ts
+                    or (shared_ts == local_ts and shared_connected and not local_connected)
+                    or (local_ts == 0.0 and shared_msgs > local_msgs)
+                ):
+                    merged = deepcopy(data)
+                    merged.update(shared)
+                    if not merged.get("subscribed_topics"):
+                        merged["subscribed_topics"] = list(_SUBSCRIBE_TOPICS)
+                    return merged
+        except Exception:
+            pass
+    return data
 
 def simulate_machine_data(add_counter=0, add_pallets=0, set_status="PRACA"):
     """

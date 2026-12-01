@@ -234,7 +234,7 @@ def _maybe_start_background_daemons(app, is_reloader_parent):
     if _env_bool('ENABLE_MQTT_BRIDGE', True):
         from app.services.mqtt_service import start_mqtt_bridge
         try:
-            start_mqtt_bridge()
+            start_mqtt_bridge(allow_deferred_credentials=True)
         except Exception:
             app.logger.exception('Failed to start MQTT bridge')
 

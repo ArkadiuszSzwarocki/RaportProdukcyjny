@@ -358,6 +358,7 @@
     async function fetchTelemetry() {
                     try {
                         const response = await fetch('/machine-telemetry', {
+                            cache: 'no-store',
                             credentials: 'same-origin',
                             headers: { 'X-Requested-With': 'XMLHttpRequest' }
                         });
