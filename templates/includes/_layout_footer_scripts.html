@@ -7,7 +7,8 @@
 <script src="{{ url_for('static', filename='js/sidebar.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/dosypki.js') }}?v={{ static_version }}&v2=20261011_02"></script>
 {% if role not in ['laborant', 'laboratorium'] %}
-<script src="{{ url_for('static', filename='js/maluchy/maluchy_zasyp_integration.js') }}?v={{ static_version }}"></script>
+<script
+    src="{{ url_for('static', filename='js/maluchy/maluchy_zasyp_integration.js') }}?v={{ static_version }}"></script>
 {% endif %}
 <script src="{{ url_for('static', filename='js/dashboard/zasyp_calculator.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard/picking_3d_rack_view.js') }}?v={{ static_version }}"></script>
@@ -16,7 +17,7 @@
 
 <script>
     /* ─── Global Obsada Handlers (Guaranteed fallback) ─── */
-    window.dodajPracownikaDoObsady = async function(btn, sekcja, index) {
+    window.dodajPracownikaDoObsady = async function (btn, sekcja, index) {
         if (!btn) return;
         const sectionEl = btn.closest('.obsada-section');
         if (!sectionEl) return;
@@ -28,31 +29,31 @@
             return;
         }
         const txt = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : '';
-        
+
         let dateEl = document.getElementById('obsada-date');
         if (sectionEl.closest('.quick-popup')) {
             const pDate = sectionEl.closest('.quick-popup').querySelector('#obsada-date');
             if (pDate) dateEl = pDate;
         }
         const dateVal = dateEl ? dateEl.value : '';
-        
+
         btn.disabled = true;
         const origText = btn.innerText;
         btn.innerText = '...';
-        
+
         try {
             const fd = new URLSearchParams();
             fd.append('sekcja', sekcja);
             fd.append('pracownik_id', val);
             if (dateVal) fd.append('date', dateVal);
-            
+
             let resp = await fetch('/dodaj_do_obsady', {
                 method: 'POST',
                 body: fd,
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
-            
+
             if (!resp.ok) {
                 resp = await fetch('/api/dodaj_do_obsady', {
                     method: 'POST',
@@ -61,17 +62,17 @@
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
             }
-            
+
             if (!resp.ok) {
                 alert('Błąd dodawania do obsady (status: ' + resp.status + ')');
                 return;
             }
-            
+
             const j = await resp.json();
             if (j && (j.success || j.id)) {
                 const newId = j.id;
                 const newName = j.name || txt;
-                
+
                 const current = sectionEl.querySelector('div[id^="current-obsada-"]');
                 if (current) {
                     let tbody = current.querySelector('tbody[id^="current-obsada-tbody-"]');
@@ -83,7 +84,7 @@
                         current.appendChild(table);
                         tbody = table.querySelector('tbody');
                     }
-                    
+
                     const tr = document.createElement('tr');
                     if (newId) tr.setAttribute('data-id', newId);
                     tr.setAttribute('data-pracownik-id', val);
@@ -100,7 +101,7 @@
                         </td>
                     `;
                     tbody.appendChild(tr);
-                    
+
                     const head = sectionEl.querySelector('.obsada-section-head');
                     let badge = sectionEl.querySelector('.obsada-count-badge');
                     if (!badge && head) {
@@ -110,11 +111,11 @@
                     }
                     if (badge) badge.innerText = tbody.children.length;
                 }
-                
+
                 const opt = select.querySelector(`option[value="${val}"]`);
                 if (opt) opt.remove();
                 select.selectedIndex = 0;
-                
+
                 if (typeof showToast === 'function') {
                     showToast(`✅ Dodano: ${newName}`, 'success');
                 }
@@ -130,14 +131,14 @@
         }
     };
 
-    window.usunPracownikaZObsady = async function(btn, obsadaId, pracownikId, pracownikName) {
+    window.usunPracownikaZObsady = async function (btn, obsadaId, pracownikId, pracownikName) {
         if (!confirm(`Czy na pewno usunąć ${pracownikName || 'pracownika'} z obsady?`)) return;
-        
+
         const liniaInput = document.getElementById('obsada-linia');
         const liniaVal = liniaInput ? liniaInput.value : (new URLSearchParams(window.location.search).get('linia') || 'PSD');
         const fd = new URLSearchParams();
         fd.append('linia', liniaVal);
-        
+
         btn.disabled = true;
         try {
             let resp = await fetch('/api/usun_z_obsady/' + obsadaId, {
@@ -146,7 +147,7 @@
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
-            
+
             if (!resp.ok) {
                 resp = await fetch('/usun_z_obsady/' + obsadaId, {
                     method: 'POST',
@@ -155,11 +156,11 @@
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
             }
-            
+
             const tr = btn.closest('tr') || btn.closest('.chip');
             const sectionEl = btn.closest('.obsada-section');
             if (tr) tr.remove();
-            
+
             if (sectionEl && pracownikId && pracownikName) {
                 const select = sectionEl.querySelector('.obsada-select');
                 if (select) {
@@ -168,7 +169,7 @@
                     opt.textContent = pracownikName;
                     select.appendChild(opt);
                 }
-                
+
                 const tbody = sectionEl.querySelector('tbody');
                 const badge = sectionEl.querySelector('.obsada-count-badge');
                 if (tbody) {
@@ -182,7 +183,7 @@
                     }
                 }
             }
-            
+
             if (typeof showToast === 'function') {
                 showToast('Usunięto pracownika z obsady', 'success');
             }
@@ -192,7 +193,7 @@
             if (dateVal && typeof window.zmienDateObsady === 'function') {
                 window.zmienDateObsady(dateVal, liniaVal);
             }
-        } catch(err) {
+        } catch (err) {
             console.error('Błąd usuwania z obsady:', err);
             alert('Błąd podczas usuwania pracownika.');
         } finally {
@@ -200,7 +201,7 @@
         }
     };
 
-    window.autoZapiszLideraObsady = async function(selectEl, hall) {
+    window.autoZapiszLideraObsady = async function (selectEl, hall) {
         const container = selectEl.closest('.obsada-toolbar') || selectEl.closest('.quick-popup') || document;
         const dateEl = container.querySelector('#obsada-date') || document.getElementById('obsada-date');
         const dateVal = dateEl ? dateEl.value : '';
@@ -253,13 +254,13 @@
                     statusIcon.innerText = '❌';
                 }
             }
-        } catch(e) {
+        } catch (e) {
             console.error('Błąd automatycznego zapisu lidera:', e);
             selectEl.style.borderColor = '#ef4444';
         }
     };
 
-    window.zapiszLiderowObsady = async function(btn) {
+    window.zapiszLiderowObsady = async function (btn) {
         const container = btn.closest('.obsada-toolbar') || btn.closest('.quick-popup') || document;
         const dateEl = container.querySelector('#obsada-date') || document.getElementById('obsada-date');
         const dateVal = dateEl ? dateEl.value : '';
@@ -267,7 +268,7 @@
         const lpsd = lpsdWrap ? lpsdWrap.value : '';
         const lagroWrap = container.querySelector('#lider_agro') || document.getElementById('lider_agro');
         const lagro = lagroWrap ? lagroWrap.value : '';
-        
+
         btn.disabled = true;
         const origText = btn.innerText;
         btn.innerText = 'Zapisywanie...';
@@ -276,14 +277,14 @@
             if (dateVal) fd.append('date', dateVal);
             if (lpsd) fd.append('lider_psd', lpsd);
             if (lagro) fd.append('lider_agro', lagro);
-            
+
             let resp = await fetch('/zapisz_liderow_obsady', {
                 method: 'POST',
                 body: fd,
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
-            
+
             if (!resp.ok) {
                 resp = await fetch('/api/zapisz_liderow_obsady', {
                     method: 'POST',
@@ -292,7 +293,7 @@
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
             }
-            
+
             if (resp.ok) {
                 if (typeof showToast === 'function') {
                     showToast('✅ Zapisano liderów zmiany', 'success');
@@ -302,7 +303,7 @@
             } else {
                 alert('Błąd zapisu liderów');
             }
-        } catch(e) {
+        } catch (e) {
             console.error(e);
             alert('Błąd połączenia');
         } finally {
@@ -311,7 +312,7 @@
         }
     };
 
-    window.zmienDateObsady = function(newDate) {
+    window.zmienDateObsady = function (newDate) {
         if (!newDate) return;
         const isInPopup = !!document.querySelector('.quick-popup.open, #quickPopup.open, .quick-popup[style*="display: block"], .quick-popup[style*="display: flex"]');
         const fetchUrl = '/api/obsada_page?date=' + encodeURIComponent(newDate);
@@ -324,7 +325,7 @@
         }
     };
 
-    window.goToCloseShiftEmailPage = function(linia) {
+    window.goToCloseShiftEmailPage = function (linia) {
         var dateInput = document.getElementById('raport_date_picker') || document.getElementById('obsada-date');
         var d = (dateInput && dateInput.value) ? dateInput.value : new Date().toISOString().slice(0, 10);
         var l = linia;
@@ -334,7 +335,7 @@
         window.location.href = '/raport/zakoncz_zmiane?linia=' + encodeURIComponent(l) + '&data=' + encodeURIComponent(d);
     };
 
-    window.previewReportPdf = function(linia) {
+    window.previewReportPdf = function (linia) {
         var dateInput = document.getElementById('raport_date_picker') || document.getElementById('obsada-date');
         var d = (dateInput && dateInput.value) ? dateInput.value : new Date().toISOString().slice(0, 10);
         var l = linia;
@@ -425,7 +426,7 @@
     }
 
     // Eksponuj funkcję globalnie — przycisk w navbar ją wywołuje
-    window.requestPushPermission = async function() {
+    window.requestPushPermission = async function () {
         if (!('Notification' in window)) {
             alert('Ta przeglądarka nie obsługuje powiadomień.');
             return;
@@ -470,20 +471,20 @@
 
 
     function toggleFullScreen() {
-        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { });
         else if (document.exitFullscreen) document.exitFullscreen();
     }
 
     // Notifications logic
-    (function() {
+    (function () {
         const savedShown = sessionStorage.getItem('notif_shown_ids');
         const initialShown = savedShown ? JSON.parse(savedShown) : [];
         const savedMaxId = sessionStorage.getItem('notif_max_id');
         let maxNotifId = savedMaxId ? parseInt(savedMaxId, 10) : 0;
-        const state = { 
-            initialized: savedShown !== null && savedMaxId !== null, 
-            shownIds: new Set(initialShown), 
-            notifications: [] 
+        const state = {
+            initialized: savedShown !== null && savedMaxId !== null,
+            shownIds: new Set(initialShown),
+            notifications: []
         };
         function saveShown() {
             sessionStorage.setItem('notif_shown_ids', JSON.stringify(Array.from(state.shownIds)));
@@ -547,7 +548,7 @@
                 return;
             }
 
-            e.list.innerHTML = items.map(function(item) {
+            e.list.innerHTML = items.map(function (item) {
                 const title = escapeHtml(item.title || 'Powiadomienie');
                 const message = escapeHtml(item.message || '');
                 const createdAt = escapeHtml(item.created_at || '');
@@ -600,7 +601,7 @@
                 }
                 if (r.ok) {
                     const d = await r.json();
-                    
+
                     if (d.concurrent_alert && typeof Swal !== 'undefined' && !window._concurrentAlertShowing) {
                         window._concurrentAlertShowing = true;
                         Swal.fire({
@@ -621,7 +622,7 @@
                             }
                         });
                     }
-                    
+
                     const notifications = Array.isArray(d.notifications) ? d.notifications : [];
                     const userRole = "{{ session.get('rola')|default('')|lower|replace(' ', '')|replace('_', '')|replace('-', '')|trim }}";
                     const isOperator = ['operator', 'operatoragro', 'operatorpsd', 'pracownik', 'produkcja', 'lider'].includes(userRole);
@@ -644,23 +645,23 @@
                     }
 
                     if (state.initialized) {
-                        notifications.forEach(function(item) {
+                        notifications.forEach(function (item) {
                             if (item.id > maxNotifId && !state.shownIds.has(item.id)) {
                                 state.shownIds.add(item.id);
                                 saveShown();
-                                
+
                                 if (item.id > maxNotifId) {
                                     maxNotifId = item.id;
                                     sessionStorage.setItem('notif_max_id', maxNotifId);
                                 }
-                                
+
                                 if (canShowToast(item) && typeof showToast === 'function') {
                                     const isSticky = checkIsSticky(item);
                                     const isAgro = Boolean(item.is_sticky || item.type === 'plan_agro' || item.type === 'plan_batch_agro' || (item.title && item.title.toLowerCase().includes('agro')));
                                     const displayTime = item.created_at ? item.created_at.substring(11, 16) : '';
                                     const toastMsg = (displayTime ? '[' + displayTime + '] ' : '') + (item.title || 'Powiadomienie') + ': ' + (item.message || '');
                                     const toastType = isAgro ? 'warning' : 'info';
-                                    showToast(toastMsg, toastType, isSticky, function() {
+                                    showToast(toastMsg, toastType, isSticky, function () {
                                         markRead(item.id).then(() => {
                                             state.notifications = state.notifications.filter(n => String(n.id) !== String(item.id));
                                             render();
@@ -671,19 +672,19 @@
                         });
                     } else {
                         let maxIdInBatch = 0;
-                        notifications.forEach(function(item) {
+                        notifications.forEach(function (item) {
                             state.shownIds.add(item.id);
                             if (item.id > maxIdInBatch) {
                                 maxIdInBatch = item.id;
                             }
-                            
+
                             const isSticky = checkIsSticky(item);
                             if (isSticky && canShowToast(item) && typeof showToast === 'function') {
                                 const isAgro = Boolean(item.is_sticky || item.type === 'plan_agro' || item.type === 'plan_batch_agro' || (item.title && item.title.toLowerCase().includes('agro')));
                                 const displayTime = item.created_at ? item.created_at.substring(11, 16) : '';
                                 const toastMsg = (displayTime ? '[' + displayTime + '] ' : '') + (item.title || 'Powiadomienie') + ': ' + (item.message || '');
                                 const toastType = isAgro ? 'warning' : 'info';
-                                showToast(toastMsg, toastType, true, function() {
+                                showToast(toastMsg, toastType, true, function () {
                                     markRead(item.id).then(() => {
                                         state.notifications = state.notifications.filter(n => String(n.id) !== String(item.id));
                                         render();
@@ -701,14 +702,14 @@
                     state.notifications = notifications;
                     render();
                 }
-            } catch(e) {}
+            } catch (e) { }
         }
         document.addEventListener('DOMContentLoaded', () => {
             fetchNotifs();
             notifsInterval = setInterval(fetchNotifs, 10000);
 
             // Instant notifications fetch upon unlocking the phone or switching to tab (device sleep support)
-            document.addEventListener('visibilitychange', function() {
+            document.addEventListener('visibilitychange', function () {
                 if (document.visibilityState === 'visible') {
                     fetchNotifs();
                 }
@@ -717,7 +718,7 @@
             const e = getElements();
 
             if (e.toggle) {
-                e.toggle.addEventListener('click', function(ev) {
+                e.toggle.addEventListener('click', function (ev) {
                     ev.preventDefault();
                     ev.stopPropagation();
                     toggleMenu();
@@ -725,7 +726,7 @@
             }
 
             if (e.markAll) {
-                e.markAll.addEventListener('click', async function() {
+                e.markAll.addEventListener('click', async function () {
                     const ok = await markAllRead();
                     if (!ok) {
                         if (typeof showToast === 'function') {
@@ -740,7 +741,7 @@
             }
 
             if (e.list) {
-                e.list.addEventListener('click', async function(ev) {
+                e.list.addEventListener('click', async function (ev) {
                     const button = ev.target.closest('.notification-item');
                     if (!button) return;
                     const notificationId = button.getAttribute('data-id');
@@ -754,7 +755,7 @@
                         return;
                     }
 
-                    state.notifications = state.notifications.filter(function(item) {
+                    state.notifications = state.notifications.filter(function (item) {
                         return String(item.id) !== String(notificationId);
                     });
                     render();
@@ -766,7 +767,7 @@
                 });
             }
 
-            document.addEventListener('click', function(ev) {
+            document.addEventListener('click', function (ev) {
                 const wrapper = document.querySelector('.notifications-wrapper');
                 if (wrapper && !wrapper.contains(ev.target)) {
                     closeMenu();
@@ -808,7 +809,7 @@
 
     function stopBugVoiceDictation() {
         if (_bugRecognition) {
-            try { _bugRecognition.stop(); } catch(e) {}
+            try { _bugRecognition.stop(); } catch (e) { }
             _bugRecognition = null;
         }
         _bugIsRecording = false;
@@ -868,7 +869,7 @@
 
             var baseText = textarea.value ? textarea.value.trim() + ' ' : '';
 
-            _bugRecognition.onstart = function() {
+            _bugRecognition.onstart = function () {
                 _bugIsRecording = true;
                 if (btn) {
                     btn.style.background = '#fee2e2';
@@ -879,7 +880,7 @@
                 resetBugVoiceStatusToListening();
             };
 
-            _bugRecognition.onresult = function(event) {
+            _bugRecognition.onresult = function (event) {
                 var interimTranscript = '';
                 var finalTranscript = '';
                 for (var i = event.resultIndex; i < event.results.length; ++i) {
@@ -896,7 +897,7 @@
                 textarea.scrollTop = textarea.scrollHeight;
             };
 
-            _bugRecognition.onerror = function(event) {
+            _bugRecognition.onerror = function (event) {
                 console.warn('SpeechRecognition error:', event.error);
                 stopBugVoiceDictation();
                 if (event.error === 'not-allowed' || event.error === 'permission-denied') {
@@ -910,12 +911,12 @@
                 }
             };
 
-            _bugRecognition.onend = function() {
+            _bugRecognition.onend = function () {
                 stopBugVoiceDictation();
             };
 
             _bugRecognition.start();
-        } catch(err) {
+        } catch (err) {
             console.error('Failed to start SpeechRecognition:', err);
             stopBugVoiceDictation();
             showBugMicPermissionHelp(err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
@@ -930,7 +931,7 @@
         }
         try {
             if (window.closeQuickPopup) window.closeQuickPopup();
-        } catch(e) {}
+        } catch (e) { }
     }
 
     function openBugReportModal() {
@@ -990,13 +991,13 @@
                 </div>
             `;
             document.body.appendChild(overlay);
-            
+
             // Hook file inputs
             var fileInput = overlay.querySelector('#bugScreenshots');
             var previewBox = overlay.querySelector('#bugImagePreviews');
             var countMsg = overlay.querySelector('#bugFileCountMsg');
-            
-            fileInput.addEventListener('change', function() {
+
+            fileInput.addEventListener('change', function () {
                 previewBox.innerHTML = '';
                 if (this.files.length > 3) {
                     alert('Możesz dodać maksymalnie 3 zrzuty ekranu!');
@@ -1005,10 +1006,10 @@
                     return;
                 }
                 countMsg.innerText = 'Wybrano zdjęć: ' + this.files.length;
-                Array.from(this.files).forEach(function(file) {
+                Array.from(this.files).forEach(function (file) {
                     if (!file.type.startsWith('image/')) return;
                     var reader = new FileReader();
-                    reader.onload = function(e) {
+                    reader.onload = function (e) {
                         var img = document.createElement('img');
                         img.src = e.target.result;
                         img.style.cssText = 'height:60px;width:60px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;';
@@ -1018,13 +1019,13 @@
                 });
             });
         }
-        
+
         // Auto-fill context
         var gdzieInput = overlay.querySelector('#bugReportGdzie');
         if (gdzieInput && !gdzieInput.value) {
             gdzieInput.value = document.title || window.location.pathname;
         }
-        
+
         overlay.style.display = 'flex';
     }
 
@@ -1036,45 +1037,45 @@
             form.reportValidity();
             return;
         }
-        
+
         var btn = document.getElementById('bugSubmitBtn') || form.querySelector('.btn-success');
         var originalText = btn.innerHTML;
         btn.innerText = 'Wysyłanie...';
         btn.disabled = true;
-        
+
         var formData = new FormData(form);
         formData.append('sciezka', window.location.pathname + window.location.search);
-        
+
         fetch('/api/zglos_blad_systemu', {
             method: 'POST',
             body: formData
         })
-        .then(function(r) { return r.json(); })
-        .then(function(j) {
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-            if (j && j.success) {
-                if (typeof showToast === 'function') {
-                    showToast('✅ Dziękujemy! Zgłoszenie zostało zapisane.', 'success');
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                if (j && j.success) {
+                    if (typeof showToast === 'function') {
+                        showToast('✅ Dziękujemy! Zgłoszenie zostało zapisane.', 'success');
+                    } else {
+                        alert('Dziękujemy! Zgłoszenie błędu zostało przyjęte.');
+                    }
+                    form.reset();
+                    var previewBox = document.getElementById('bugImagePreviews');
+                    if (previewBox) previewBox.innerHTML = '';
+                    var countMsg = document.getElementById('bugFileCountMsg');
+                    if (countMsg) countMsg.innerText = '';
+                    closeBugReportModal();
                 } else {
-                    alert('Dziękujemy! Zgłoszenie błędu zostało przyjęte.');
+                    alert('Błąd: ' + (j && j.message ? j.message : 'Nieznany błąd'));
                 }
-                form.reset();
-                var previewBox = document.getElementById('bugImagePreviews');
-                if (previewBox) previewBox.innerHTML = '';
-                var countMsg = document.getElementById('bugFileCountMsg');
-                if (countMsg) countMsg.innerText = '';
-                closeBugReportModal();
-            } else {
-                alert('Błąd: ' + (j && j.message ? j.message : 'Nieznany błąd'));
-            }
-        })
-        .catch(function(err) {
-            console.error('submitBugReport error:', err);
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-            alert('Błąd połączenia podczas wysyłania zgłoszenia.');
-        });
+            })
+            .catch(function (err) {
+                console.error('submitBugReport error:', err);
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                alert('Błąd połączenia podczas wysyłania zgłoszenia.');
+            });
     }
 
     window.openBugReportModal = openBugReportModal;
@@ -1129,22 +1130,22 @@
             `;
             document.body.appendChild(overlay);
         }
-        
+
         var form = overlay.querySelector('#changeMyPasswordForm');
         if (form) form.reset();
         overlay.style.display = 'flex';
         var firstInput = overlay.querySelector('#myOldPassword');
-        if (firstInput) setTimeout(function() { firstInput.focus(); }, 50);
+        if (firstInput) setTimeout(function () { firstInput.focus(); }, 50);
     }
 
     function submitChangeMyPassword() {
         var form = document.getElementById('changeMyPasswordForm');
         if (!form) return;
-        
+
         var oldP = (form.querySelector('#myOldPassword').value || '').trim();
         var newP = (form.querySelector('#myNewPassword').value || '').trim();
         var repP = (form.querySelector('#myNewPasswordRepeat').value || '').trim();
-        
+
         if (!oldP || !newP) {
             alert('Wypełnij wszystkie pola.');
             return;
@@ -1157,42 +1158,42 @@
             alert('Nowe hasło musi mieć co najmniej 4 znaki.');
             return;
         }
-        
+
         var btn = document.getElementById('changePasswordSubmitBtn');
         var originalText = btn.innerText;
         btn.innerText = 'Zapisywanie...';
         btn.disabled = true;
-        
+
         fetch('/api/zmien-moje-haslo', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 stare_haslo: oldP,
                 nowe_haslo: newP,
                 powtorz_nowe_haslo: repP
             })
         })
-        .then(function(r) { return r.json(); })
-        .then(function(j) {
-            btn.disabled = false;
-            btn.innerText = originalText;
-            if (j && j.success) {
-                if (typeof showToast === 'function') {
-                    showToast('✅ ' + j.message, 'success');
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                btn.disabled = false;
+                btn.innerText = originalText;
+                if (j && j.success) {
+                    if (typeof showToast === 'function') {
+                        showToast('✅ ' + j.message, 'success');
+                    } else {
+                        alert('✅ ' + j.message);
+                    }
+                    closeChangeMyPasswordModal();
                 } else {
-                    alert('✅ ' + j.message);
+                    alert('Błąd: ' + (j && j.message ? j.message : 'Nie udało się zmienić hasła'));
                 }
-                closeChangeMyPasswordModal();
-            } else {
-                alert('Błąd: ' + (j && j.message ? j.message : 'Nie udało się zmienić hasła'));
-            }
-        })
-        .catch(function(err) {
-            console.error('submitChangeMyPassword error:', err);
-            btn.disabled = false;
-            btn.innerText = originalText;
-            alert('Błąd połączenia z serwerem.');
-        });
+            })
+            .catch(function (err) {
+                console.error('submitChangeMyPassword error:', err);
+                btn.disabled = false;
+                btn.innerText = originalText;
+                alert('Błąd połączenia z serwerem.');
+            });
     }
 
     window.openChangeMyPasswordModal = openChangeMyPasswordModal;
@@ -1205,11 +1206,11 @@
     function ackBugIconIntro() {
         const modal = document.getElementById('bugIconIntroModal');
         if (modal) modal.style.display = 'none';
-        
+
         fetch('/api/ack_bug_icon_intro', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 
+            headers: {
                 'Content-Type': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest'
             }
@@ -1223,7 +1224,7 @@
         }
     }
 
-    document.addEventListener('click', function(e) {
+    document.addEventListener('click', function (e) {
         const toggle = document.querySelector('.language-toggle');
         const menu = document.getElementById('languageMenu');
         if (menu && !menu.classList.contains('hidden')) {
@@ -1245,7 +1246,7 @@
         isPrinterServerRunning = running;
         const iconBtn = document.getElementById('navbarPrinterServerToggle');
         if (!iconBtn) return;
-        
+
         if (running) {
             iconBtn.style.color = '#16a34a'; // Green
             iconBtn.title = 'Serwer druku działa (Kliknij, aby wyłączyć)';
@@ -1262,13 +1263,13 @@
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
             silent: true
         })
-        .then(r => r.json())
-        .then(data => {
-            if (data && data.success !== false) {
-                updatePrinterServerIcon(!!data.running);
-            }
-        })
-        .catch(() => {});
+            .then(r => r.json())
+            .then(data => {
+                if (data && data.success !== false) {
+                    updatePrinterServerIcon(!!data.running);
+                }
+            })
+            .catch(() => { });
     }
 
     // Build & inject the PIN modal once
@@ -1301,7 +1302,7 @@
         document.body.appendChild(overlay);
 
         // Close on backdrop click
-        overlay.addEventListener('click', function(e) {
+        overlay.addEventListener('click', function (e) {
             if (e.target === overlay) closePrinterPinModal();
         });
 
@@ -1319,7 +1320,7 @@
         }
     }
 
-    window.togglePrinterServerGlobal = function() {
+    window.togglePrinterServerGlobal = function () {
         ensurePrinterPinModal();
 
         const modal = document.getElementById('printerPinModal');
@@ -1356,12 +1357,12 @@
         setTimeout(() => pinInput.focus(), 150);
     };
 
-    window.closePrinterPinModal = function() {
+    window.closePrinterPinModal = function () {
         const modal = document.getElementById('printerPinModal');
         if (modal) modal.style.display = 'none';
     };
 
-    window.submitPrinterPin = function() {
+    window.submitPrinterPin = function () {
         const pinInput = document.getElementById('printerPinInput');
         const errorEl = document.getElementById('printerPinError');
         const statusEl = document.getElementById('printerPinStatus');
@@ -1394,44 +1395,44 @@
             headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             body: JSON.stringify({ pin: pin })
         })
-        .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
-        .then(result => {
-            if (result.ok && result.data && result.data.success) {
-                statusEl.style.color = '#16a34a';
-                statusEl.textContent = result.data.message || 'Gotowe!';
-                if (typeof showToast === 'function') {
-                    showToast(result.data.message, 'success');
+            .then(r => r.json().then(data => ({ ok: r.ok, status: r.status, data })))
+            .then(result => {
+                if (result.ok && result.data && result.data.success) {
+                    statusEl.style.color = '#16a34a';
+                    statusEl.textContent = result.data.message || 'Gotowe!';
+                    if (typeof showToast === 'function') {
+                        showToast(result.data.message, 'success');
+                    }
+                    setTimeout(() => {
+                        closePrinterPinModal();
+                        checkPrinterServerStatus();
+                    }, 1200);
+                } else {
+                    const msg = (result.data && result.data.message) || 'Nieprawidłowy PIN lub błąd serwera.';
+                    errorEl.textContent = msg;
+                    errorEl.style.display = 'block';
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = isPrinterServerRunning ? '🔴 Wyłącz serwer druku' : '🟢 Włącz serwer druku';
+                    // Restore icon color
+                    if (iconBtn) updatePrinterServerIcon(isPrinterServerRunning);
+                    pinInput.value = '';
+                    pinInput.focus();
                 }
-                setTimeout(() => {
-                    closePrinterPinModal();
-                    checkPrinterServerStatus();
-                }, 1200);
-            } else {
-                const msg = (result.data && result.data.message) || 'Nieprawidłowy PIN lub błąd serwera.';
-                errorEl.textContent = msg;
+            })
+            .catch(err => {
+                errorEl.textContent = 'Błąd komunikacji z serwerem.';
                 errorEl.style.display = 'block';
                 submitBtn.disabled = false;
                 submitBtn.textContent = isPrinterServerRunning ? '🔴 Wyłącz serwer druku' : '🟢 Włącz serwer druku';
-                // Restore icon color
                 if (iconBtn) updatePrinterServerIcon(isPrinterServerRunning);
-                pinInput.value = '';
-                pinInput.focus();
-            }
-        })
-        .catch(err => {
-            errorEl.textContent = 'Błąd komunikacji z serwerem.';
-            errorEl.style.display = 'block';
-            submitBtn.disabled = false;
-            submitBtn.textContent = isPrinterServerRunning ? '🔴 Wyłącz serwer druku' : '🟢 Włącz serwer druku';
-            if (iconBtn) updatePrinterServerIcon(isPrinterServerRunning);
-        })
-        .finally(() => {
-            isPrinterServerToggling = false;
-        });
+            })
+            .finally(() => {
+                isPrinterServerToggling = false;
+            });
     };
 
     // Allow Enter key to submit PIN
-    document.addEventListener('keydown', function(e) {
+    document.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
             const modal = document.getElementById('printerPinModal');
             if (modal && modal.style.display === 'flex') {
@@ -1455,7 +1456,7 @@
     // aplikacji zamiast w nowej zakładce przeglądarki.
     // Użycie: window.openInApp(url, 'Tytuł okna')
     // ═══════════════════════════════════════════════════════════════
-    (function() {
+    (function () {
         function buildInAppViewer() {
             if (document.getElementById('inAppViewerOverlay')) return;
 
@@ -1555,15 +1556,15 @@
             document.body.appendChild(overlay);
 
             // Zamknij klikając poza kartą
-            overlay.addEventListener('click', function(e) {
+            overlay.addEventListener('click', function (e) {
                 if (e.target === overlay) window.closeInApp();
             });
         }
 
-        window.openInApp = function(url, title) {
+        window.openInApp = function (url, title) {
             buildInAppViewer();
             const overlay = document.getElementById('inAppViewerOverlay');
-            const frame   = document.getElementById('inAppViewerFrame');
+            const frame = document.getElementById('inAppViewerFrame');
             const titleEl = document.getElementById('inAppViewerTitle');
             if (!overlay || !frame) return;
             titleEl.textContent = title || 'Podgląd';
@@ -1571,17 +1572,17 @@
             overlay.style.display = 'flex';
         };
 
-        window.closeInApp = function() {
+        window.closeInApp = function () {
             const overlay = document.getElementById('inAppViewerOverlay');
-            const frame   = document.getElementById('inAppViewerFrame');
+            const frame = document.getElementById('inAppViewerFrame');
             if (overlay) overlay.style.display = 'none';
-            if (frame)   frame.src = 'about:blank';
+            if (frame) frame.src = 'about:blank';
         };
 
-        window.inAppPrint = function() {
+        window.inAppPrint = function () {
             const frame = document.getElementById('inAppViewerFrame');
             if (frame && frame.contentWindow) {
-                try { frame.contentWindow.print(); } catch(e) {
+                try { frame.contentWindow.print(); } catch (e) {
                     // fallback — otwórz w nowej karcie żeby wydrukować
                     window.open(frame.src, '_blank');
                 }
@@ -1589,7 +1590,7 @@
         };
 
         // Escape zamyka viewer
-        document.addEventListener('keydown', function(e) {
+        document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') {
                 const overlay = document.getElementById('inAppViewerOverlay');
                 if (overlay && overlay.style.display === 'flex') {
@@ -1604,5 +1605,3 @@
 <script src="{{ url_for('static', filename='js/offline_scan_buffer.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/scanner_i18n.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/pwa_init.js') }}?v={{ static_version }}"></script>
-
-

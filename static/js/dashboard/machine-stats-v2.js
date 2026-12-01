@@ -8,7 +8,7 @@
         let statusText = data.status;
         if (statusText === 4) statusText = 'PRACA';
         else if (statusText === 0) statusText = 'STOP';
-        
+
         // Auto-refresh page if pallet counter increases (new pallet added by system)
         if (data.pallet_counter !== undefined) {
             if (window.lastMachinePalletCounter !== undefined && data.pallet_counter > window.lastMachinePalletCounter) {
@@ -88,7 +88,7 @@
                 el.textContent = 'W: ' + data.nrWarstwy;
             }
         });
-        
+
         const workiEls = document.querySelectorAll('[data-machine-nr-worka]');
         workiEls.forEach(el => {
             if (data.nrWorka !== undefined) {
@@ -121,10 +121,10 @@
                 lossResults.style.opacity = '0.3';
             } else {
                 lossResults.style.opacity = '1';
-                
+
                 const bagsPerLayer = parseInt(document.getElementById('bags-per-layer').value) || 4;
                 const bagsPerPallet = parseInt(document.getElementById('bags-per-pallet').value) || 40;
-                
+
                 const realPill = document.querySelector('[data-machine-counter-pill][data-counter-type="real"]');
                 const startVal = Number(realPill ? realPill.getAttribute('data-start-counter') : 0);
                 const produced = Math.max(0, Number(data.counter || 0) - startVal);
@@ -133,20 +133,20 @@
                 const palletPill = document.querySelector('[data-machine-pallet-count-pill]');
                 if (palletPill) {
                     const startPallets = Number(palletPill.getAttribute('data-start-pallet') || 0);
-                    
+
                     if (window.palletDeletedOffset === undefined) {
                         const dbPallets = Number(palletPill.getAttribute('data-db-pallets') || 0);
                         const machinePallets = Math.max(0, Number(data.pallet_counter || 0) - startPallets);
                         // The difference between machine counter and database is the number of deleted/missing pallets
                         window.palletDeletedOffset = Math.max(0, machinePallets - dbPallets);
                     }
-                    
+
                     const realPallets = Math.max(0, Number(data.pallet_counter || 0) - startPallets) - window.palletDeletedOffset;
-                    
+
                     const nrWarstwy = Number(data.nrWarstwy || 0);
                     const nrWorka = Number(data.nrWorka || 0);
                     const currentLayer = Math.max(0, nrWarstwy - 1);
-                    
+
                     stacked = (Math.max(0, realPallets) * bagsPerPallet) + (currentLayer * bagsPerLayer) + nrWorka;
                     // Test pallets replace physical palletizer readings; use actual bag counts,
                     // including partial pallets, rather than multiplying by a standard size.
@@ -154,9 +154,9 @@
                     if (testCounts) stacked = Number(testCounts.bags);
 
                 }
-                
+
                 const diff = Math.max(0, produced - stacked);
-                
+
                 document.getElementById('loss-produced').innerHTML = produced + ' <span style="font-size: 0.5em; font-weight: normal;">szt.</span>';
                 document.getElementById('loss-stacked').innerHTML = stacked + ' <span style="font-size: 0.5em; font-weight: normal;">szt.</span>';
                 document.getElementById('loss-difference').innerHTML = diff + ' <span style="font-size: 0.5em; font-weight: normal;">szt.</span>';
@@ -170,13 +170,13 @@
             if (lastLocalTs !== String(snapTs) && window.lastOproznianieTimestamp !== snapTs) {
                 window.lastOproznianieTimestamp = snapTs;
                 localStorage.setItem('lastOproznianieTs', snapTs);
-                
+
                 // Show modal on Workowanie / production / machine pages
                 const configElem = document.getElementById('dashboard-config');
                 const sekcja = configElem ? configElem.getAttribute('data-sekcja') : null;
                 const path = window.location.pathname.toLowerCase();
                 const isWorkowanieOrProd = (sekcja === 'Workowanie' || path.includes('workowanie') || path.includes('panel_glowny') || path.includes('zarzad_live') || path.includes('maszyny') || path.includes('produkcja'));
-                
+
                 if (isWorkowanieOrProd || !sekcja) {
                     showOproznianieModal(data.oproznianie_snapshot.nrWarstwy, data.oproznianie_snapshot.nrWorka);
                 }
@@ -223,19 +223,19 @@
                     document.getElementById('oproznianie-zapisz-btn').click();
                 }
             });
-            
+
             document.getElementById('oproznianie-zapisz-btn').addEventListener('click', () => {
                 const waga = document.getElementById('oproznianie-waga-input').value;
                 if (!waga || parseFloat(waga) <= 0) {
                     alert('Podaj prawidłową wagę (kg)!');
                     return;
                 }
-                
+
                 // If there's an active "Dodaj paletę" form on the page, fill it.
                 // Otherwise, if we are on the new dashboard, find the active plan card.
                 const addWeightInput = document.querySelector('input[name="waga_palety"]') || document.querySelector('input[name="waga"]');
                 const addPalletForm = addWeightInput ? addWeightInput.closest('form') : null;
-                
+
                 let actionUrl = null;
                 let formData = null;
 
@@ -248,18 +248,18 @@
                     const activeCard = document.querySelector('.card[data-is-active="true"][data-sekcja="Workowanie"]') || document.querySelector('.card[data-is-active="true"]');
                     if (activeCard) {
                         const planId = activeCard.getAttribute('data-id');
-                        
+
                         // Spróbuj znaleźć aktualną linię (AGRO)
                         const liniaInput = document.querySelector('input[name="linia"]');
                         const linia = liniaInput ? liniaInput.value : 'AGRO';
-                        
+
                         actionUrl = `/dodaj_palete/${planId}?linia=${linia}`;
                         formData = new FormData();
                         formData.append('waga_palety', waga);
                         formData.append('linia', linia);
                     }
                 }
-                
+
                 if (actionUrl && formData) {
                     // Disable buttons in modal while loading
                     const saveBtn = document.getElementById('oproznianie-zapisz-btn');
@@ -271,6 +271,7 @@
                     if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'Dodawanie...'; }
                     if (cancelBtn) cancelBtn.disabled = true;
 
+
                     fetch(actionUrl, {
                         method: 'POST',
                         body: formData,
@@ -278,134 +279,134 @@
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     })
                     .then(async response => {
-                        const contentType = response.headers.get('content-type') || '';
-                        let payload = null;
-                        if (contentType.includes('application/json')) {
-                            try { payload = await response.json(); } catch (_) { payload = null; }
-                        }
+                                const contentType = response.headers.get('content-type') || '';
+                                let payload = null;
+                                if (contentType.includes('application/json')) {
+                                    try { payload = await response.json(); } catch (_) { payload = null; }
+                                }
 
-                        if (response.ok && (!payload || payload.success !== false)) {
-                            resetButtons();
-                            modal.style.display = 'none';
-                            alert(`Paleta o wadze ${waga} kg została pomyślnie dodana z opróżnienia.`);
-                            if (typeof window.performPartialReload === 'function') {
-                                window.performPartialReload({ force: true, preserveScroll: true, source: 'oproznianie-paleta' });
-                            } else if (typeof global.performPartialReload === 'function') {
-                                global.performPartialReload({ force: true, preserveScroll: true, source: 'oproznianie-paleta' });
+                                if (response.ok && (!payload || payload.success !== false)) {
+                                    resetButtons();
+                                    modal.style.display = 'none';
+                                    alert(`Paleta o wadze ${waga} kg została pomyślnie dodana z opróżnienia.`);
+                                    if (typeof window.performPartialReload === 'function') {
+                                        window.performPartialReload({ force: true, preserveScroll: true, source: 'oproznianie-paleta' });
+                                    } else if (typeof global.performPartialReload === 'function') {
+                                        global.performPartialReload({ force: true, preserveScroll: true, source: 'oproznianie-paleta' });
+                                    } else {
+                                        window.location.reload();
+                                    }
+                                } else {
+                                    const errMsg = (payload && payload.message)
+                                        ? payload.message
+                                        : (await response.text()).substring(0, 150);
+                                    alert(`Błąd serwera podczas dodawania palety: ${response.status}\nTreść: ${errMsg}`);
+                                    resetButtons();
+                                }
+                            })
+                                    .catch(err => {
+                                        alert(`Błąd sieci podczas dodawania palety: ${err}`);
+                                        resetButtons();
+                                    });
+
+                                return;
                             } else {
-                                window.location.reload();
+                                alert(`Opróżniono: ${waga} kg. Nie znaleziono aktywnego zlecenia na stronie. Utwórz paletę ręcznie.`);
                             }
-                        } else {
-                            const errMsg = (payload && payload.message)
-                                ? payload.message
-                                : (await response.text()).substring(0, 150);
-                            alert(`Błąd serwera podczas dodawania palety: ${response.status}\nTreść: ${errMsg}`);
-                            resetButtons();
-                        }
-                    })
-                    .catch(err => {
-                        alert(`Błąd sieci podczas dodawania palety: ${err}`);
-                        resetButtons();
-                    });
 
-                    return;
-                } else {
-                    alert(`Opróżniono: ${waga} kg. Nie znaleziono aktywnego zlecenia na stronie. Utwórz paletę ręcznie.`);
+                            modal.style.display = 'none';
+                        });
                 }
-                
-                modal.style.display = 'none';
-            });
-        }
-        
-        // Update the info in case it was created previously
-        const infoEl = modal.querySelector('p > span') ? modal.querySelector('p > span').parentNode : null;
-        if (infoEl) {
-            infoEl.innerHTML = `
+
+                // Update the info in case it was created previously
+                const infoEl = modal.querySelector('p > span') ? modal.querySelector('p > span').parentNode : null;
+                if (infoEl) {
+                    infoEl.innerHTML = `
                 Warstwa: <span style="color: #2980b9; font-weight: bold;">${warstwa}</span> | 
                 Worek: <span style="color: #2980b9; font-weight: bold;">${worek}</span>
             `;
-        }
-        
-        const saveBtn = document.getElementById('oproznianie-zapisz-btn');
-        const cancelBtn = document.getElementById('oproznianie-anuluj-btn');
-        if (saveBtn) {
-            saveBtn.disabled = false;
-            saveBtn.innerText = 'Zapisz paletę';
-        }
-        if (cancelBtn) {
-            cancelBtn.disabled = false;
-        }
+                }
 
-        const inp = document.getElementById('oproznianie-waga-input');
-        if (inp) {
-            inp.value = '';
-            setTimeout(() => inp.focus(), 100);
-        }
-        modal.style.display = 'flex';
-    }
+                const saveBtn = document.getElementById('oproznianie-zapisz-btn');
+                const cancelBtn = document.getElementById('oproznianie-anuluj-btn');
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerText = 'Zapisz paletę';
+                }
+                if (cancelBtn) {
+                    cancelBtn.disabled = false;
+                }
+
+                const inp = document.getElementById('oproznianie-waga-input');
+                if (inp) {
+                    inp.value = '';
+                    setTimeout(() => inp.focus(), 100);
+                }
+                modal.style.display = 'flex';
+            }
 
     function setGlobalStatus(text, colorClass) {
-        const statusPills = document.querySelectorAll('[data-machine-status-pill]');
-        statusPills.forEach(pill => {
-            pill.textContent = text;
-            pill.className = 'machine-status-pill ' + colorClass;
-        });
-        const topStatusText = document.getElementById('machine-status-text');
-        if (topStatusText) topStatusText.textContent = 'Maszyna: ' + text;
-    }
+                    const statusPills = document.querySelectorAll('[data-machine-status-pill]');
+                    statusPills.forEach(pill => {
+                        pill.textContent = text;
+                        pill.className = 'machine-status-pill ' + colorClass;
+                    });
+                    const topStatusText = document.getElementById('machine-status-text');
+                    if (topStatusText) topStatusText.textContent = 'Maszyna: ' + text;
+                }
 
     async function fetchTelemetry() {
-        try {
-            const response = await fetch('/machine-telemetry', {
-                credentials: 'same-origin',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            if (response.status === 401) {
-                if (pollInterval) clearInterval(pollInterval);
-                return;
-            }
-            if (response.ok) {
-                const result = await response.json();
-                if (result.success && result.data) {
-                    updateUI(result.data);
+                    try {
+                        const response = await fetch('/machine-telemetry', {
+                            credentials: 'same-origin',
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        if (response.status === 401) {
+                            if (pollInterval) clearInterval(pollInterval);
+                            return;
+                        }
+                        if (response.ok) {
+                            const result = await response.json();
+                            if (result.success && result.data) {
+                                updateUI(result.data);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('[TELEMETRY] Błąd pobierania:', e);
+                    }
                 }
-            }
-        } catch (e) {
-            console.warn('[TELEMETRY] Błąd pobierania:', e);
-        }
-    }
 
     function start() {
-        if (pollInterval) clearInterval(pollInterval);
-        
-        // Pierwsze pobranie
-        fetchTelemetry();
-        
-        // Co 5 sekund odpytujemy nasz serwer (Mostek MQTT)
-        pollInterval = setInterval(fetchTelemetry, 5000);
-        console.log('[TELEMETRY] Uruchomiono mostek serwerowy (polling 5s)');
-    }
+                    if (pollInterval) clearInterval(pollInterval);
+
+                    // Pierwsze pobranie
+                    fetchTelemetry();
+
+                    // Co 5 sekund odpytujemy nasz serwer (Mostek MQTT)
+                    pollInterval = setInterval(fetchTelemetry, 5000);
+                    console.log('[TELEMETRY] Uruchomiono mostek serwerowy (polling 5s)');
+                }
 
     function init() {
-        const configElem = document.getElementById('dashboard-config');
-        if (!configElem) return;
+                    const configElem = document.getElementById('dashboard-config');
+                    if (!configElem) return;
 
-        const linia = configElem.getAttribute('data-linia');
-        if (linia === 'AGRO') {
-            start();
-        }
-    }
+                    const linia = configElem.getAttribute('data-linia');
+                    if (linia === 'AGRO') {
+                        start();
+                    }
+                }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
 
-    window.addEventListener('app:partialReload', init);
+            window.addEventListener('app:partialReload', init);
 
-    global.machineStats = {
-        init: init
-    };
+            global.machineStats = {
+                init: init
+            };
 
-})(window);
+        }) (window);
