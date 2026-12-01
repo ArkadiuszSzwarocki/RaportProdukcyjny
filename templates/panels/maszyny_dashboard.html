@@ -1,7 +1,8 @@
 {% extends "layout.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/panels/maszyny_dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/panels/maszyny_dashboard.css') }}?v={{ static_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/panels/maszyny_hmi_theme.css') }}?v={{ static_version }}">
 {% endblock %}
 
 {% block content %}
@@ -19,6 +20,16 @@
         </div>
         
         <div class="hud-status-cards">
+            <!-- GLOBAL VIEW SWITCHER (3D + CARDS vs 2D SYNOPTIC) -->
+            <div class="hmi-view-switcher" role="group" aria-label="Tryb widoku linii">
+                <button type="button" class="hmi-view-btn active" id="btnHmiMode3d" onclick="setHmiDashboardMode('3d')">
+                    <span class="material-icons">view_in_ar</span> 3D + KARTY
+                </button>
+                <button type="button" class="hmi-view-btn" id="btnHmiMode2d" onclick="setHmiDashboardMode('2d')">
+                    <span class="material-icons">schema</span> 2D SYNOPTYCZNY
+                </button>
+            </div>
+
             <!-- THEME SWITCHER -->
             <button type="button" class="btn-theme-toggle" id="btnThemeToggle" onclick="toggleTheme()" title="Przełącz odcień (Jasny / Ciemny)">
                 <span class="material-icons" id="themeIcon">light_mode</span>
@@ -55,11 +66,23 @@
         </div>
     </div>
 
+    <!-- OFFLINE / STALE TELEMETRY BANNER -->
+    <div class="hmi-offline-banner" id="hmiOfflineBanner" role="status">
+        <div class="hmi-offline-left">
+            <span class="material-icons hmi-offline-icon">cloud_off</span>
+            <div>
+                <div class="hmi-offline-title" id="hmiOfflineTitle">Ostatni znany stan linii (OFFLINE)</div>
+                <div class="hmi-offline-sub" id="hmiOfflineSub">Wyświetlane są ostatnie zapisane odczyty maszyn z bazy danych.</div>
+            </div>
+        </div>
+        <span class="hmi-offline-badge" id="hmiOfflineBadge">OCZEKIWANIE</span>
+    </div>
+
     <!-- MQTT PROCESS FLOW STEPPER (KROK 0 - KROK 9) WG MQTT_PROCESS_FLOW.md -->
     <div class="mqtt-flow-stepper-card">
         <div class="mfs-header">
             <div class="mfs-title">
-                <span class="material-icons" style="font-size: 16px; color: var(--neon-cyan);">timeline</span>
+                <span class="material-icons hmi-icon-16 hmi-text-cyan">timeline</span>
                 PRZEPŁYW PROCESU MQTT — STAN LINII W CZASIE RZECZYWISTYM (KROK 0–9)
             </div>
             <div class="mfs-checklist-summary" id="mfsChecklistSummary">
@@ -124,6 +147,8 @@
         </div>
     </div>
 
+    {% include "includes/_maszyny_synoptic_2d.html" %}
+
     <!-- MAIN MACHINE CARDS GRID -->
     <div class="cyber-grid">
         
@@ -150,7 +175,14 @@
                     <div class="bpm-unit">WORKI / MIN (BPM)</div>
                 </div>
                 <div class="throughput-bar-wrap">
-                    <div class="throughput-bar" id="baggerThroughputBar" style="width: 0%;"></div>
+                    <div class="throughput-bar hmi-w-0" id="baggerThroughputBar"></div>
+                </div>
+                <div class="hmi-chart-panel">
+                    <div class="hmi-chart-head">
+                        <span>TREND WYDAJNOŚCI (60 s)</span>
+                        <span class="hmi-chart-meta" id="hmiBpmChartMeta">ŚR: 0.0 BPM</span>
+                    </div>
+                    <canvas id="hmiBpmChartCanvas" class="hmi-chart-canvas"></canvas>
                 </div>
             </div>
 
@@ -184,8 +216,8 @@
                         </div>
                     </div>
                     <div class="header-actions-flex">
-                        <button type="button" class="btn-cyber-sim" style="padding: 3px 8px; font-size: 10px; border-color: rgba(244, 63, 94, 0.4); color: var(--neon-magenta); background: rgba(244, 63, 94, 0.1);" onclick="simulateRejectTest()" title="Przetestuj zrzut worka z niedowagą">
-                            <span class="material-icons" style="font-size: 13px;">eject</span> TEST ZRZUTU
+                        <button type="button" class="btn-cyber-sim btn-cyber-sim-reject" onclick="simulateRejectTest()" title="Przetestuj zrzut worka z niedowagą">
+                            <span class="material-icons hmi-icon-13">eject</span> TEST ZRZUTU
                         </button>
                         <div class="status-pill" id="scaleBagDetectedBadge">WAGA: BRAK WORKA</div>
                         <div class="status-pill" id="cwFlapStatusBadge">ZAMKNIĘTY</div>
@@ -205,6 +237,13 @@
                         <span class="cw-lbl">LICZNIK ZRZUTÓW</span>
                         <strong class="cw-val highlight-magenta" id="cwRejectCount">0 <span class="unit">szt</span></strong>
                     </div>
+                </div>
+                <div class="hmi-chart-panel">
+                    <div class="hmi-chart-head">
+                        <span>KONTROLA MASY WORKÓW (TOLERANCJA)</span>
+                        <span class="hmi-chart-meta" id="hmiWeightChartMeta">PASMO: 24.75–25.25 kg</span>
+                    </div>
+                    <canvas id="hmiWeightChartCanvas" class="hmi-chart-canvas"></canvas>
                 </div>
             </div>
         </div>
@@ -266,6 +305,15 @@
                     <button type="button" class="btn-3d-tool" onclick="set3dCameraView('bagger')" title="Widok Wagopakowaczki i taśmy skośnej">
                         <span class="material-icons">inventory_2</span> PAKOWACZKA
                     </button>
+                    <button type="button" class="btn-3d-tool" id="btnSim5Bpm" onclick="window.MaszynyLiveSim && window.MaszynyLiveSim.toggle()" title="Uruchom / zatrzymaj symulację produkcji 5 worków na minutę (12 s/worek)">
+                        <span class="material-icons">play_circle</span> SYM 5 BPM
+                    </button>
+                    <button type="button" class="btn-3d-tool" onclick="window.MaszynyPalletDispenser && window.MaszynyPalletDispenser.triggerDispenseCycle()" title="Test podania palety ze stosu (pazury boczne + rolki)">
+                        <span class="material-icons">pallet</span> PODAJ PALETĘ
+                    </button>
+                    <button type="button" class="btn-3d-tool" onclick="window.MaszynySlipSheetFeeder && window.MaszynySlipSheetFeeder.triggerFeedCycle()" title="Test podania przekładki tekturowej na paletę">
+                        <span class="material-icons">layers_clear</span> PRZEKŁADKA
+                    </button>
                     <button type="button" class="btn-3d-tool" onclick="reset3dCamera()" title="Reset i wyśrodkowanie widoku">
                         <span class="material-icons">restart_alt</span> RESET
                     </button>
@@ -281,12 +329,12 @@
                 <div class="pallet-3d-live-badge">
                     <span class="pulse-dot"></span>
                     <span id="pallet3dLiveStatus">WARSTWA: 0 / 12 • WOREK: 0 / 4</span>
-                    <span style="opacity: 0.55; margin-left: 6px; font-size: 10px;">| PPM / Kółko / Shift+LPM: Przesuwanie</span>
+                    <span class="hmi-pan-hint">| PPM / Kółko / Shift+LPM: Przesuwanie</span>
                 </div>
             </div>
 
             <!-- 2D LAYER VISUALIZER (OPTIONAL TOGGLE) -->
-            <div class="stack-visualizer" id="pallet2dWrapper" style="display: none;">
+            <div class="stack-visualizer hmi-init-hidden" id="pallet2dWrapper">
                 <div class="stack-header">
                     <span>POSTĘP UKŁADANIA PALETY (2D)</span>
                     <div>
@@ -322,7 +370,7 @@
             <div class="card-glow glow-emerald"></div>
             <div class="card-header">
                 <div class="machine-tag">
-                    <span class="material-icons machine-icon" style="color: var(--neon-emerald);">rotate_right</span>
+                    <span class="material-icons machine-icon hmi-text-emerald">rotate_right</span>
                     <div>
                         <div class="machine-id">OWIJARKA STRETCH</div>
                         <div class="machine-name">Cyfrowy Bliźniak 3D</div>
@@ -337,8 +385,8 @@
                             <span class="material-icons">timeline</span> 2D
                         </button>
                     </div>
-                    <button type="button" class="btn-cyber-sim" style="padding: 4px 10px; font-size: 11px; border-color: rgba(16, 185, 129, 0.4); color: var(--neon-emerald); background: rgba(16, 185, 129, 0.1);" onclick="simulateWrapperTestCycle()" title="Uruchom testowy cykl owijania 3D z nałożeniem kapturka">
-                        <span class="material-icons" style="font-size: 14px;">play_circle</span> TEST 3D
+                    <button type="button" class="btn-cyber-sim btn-cyber-sim-wrapper" onclick="simulateWrapperTestCycle()" title="Uruchom testowy cykl owijania 3D z nałożeniem kapturka">
+                        <span class="material-icons hmi-icon-14">play_circle</span> TEST 3D
                     </button>
                     <div class="status-pill" id="wrapperStatusBadge">OFFLINE</div>
                 </div>
@@ -378,21 +426,21 @@
                 </div>
 
                 <div class="pallet-3d-live-badge">
-                    <span class="pulse-dot" style="background: var(--neon-emerald); box-shadow: 0 0 6px var(--neon-emerald);"></span>
+                    <span class="pulse-dot hmi-dot-emerald"></span>
                     <span id="wrapper3dLiveStatus">ETAP: CZUWANIE • WÓZEK: 0% • OWINIĘCIE: 0%</span>
-                    <span style="opacity: 0.55; margin-left: 6px; font-size: 10px;">| PPM / Kółko / Shift+LPM: Przesuwanie</span>
+                    <span class="hmi-pan-hint">| PPM / Kółko / Shift+LPM: Przesuwanie</span>
                 </div>
             </div>
 
             <!-- 2D WRAPPING PROGRESS VISUALIZER (OPTIONAL TOGGLE) -->
-            <div class="stack-visualizer wrapper-2d-visualizer" id="wrapper2dWrapper" style="display: none;">
+            <div class="stack-visualizer wrapper-2d-visualizer hmi-init-hidden" id="wrapper2dWrapper">
                 <div class="stack-header">
                     <span>POSTĘP CYKLU OWIJANIA (2D)</span>
                     <strong id="wrapperProgressText2d" class="highlight-emerald">0%</strong>
                 </div>
 
                 <div class="progress-bar-track">
-                    <div class="progress-bar-fill" id="wrapperProgressFill" style="width: 0%;"></div>
+                    <div class="progress-bar-fill hmi-w-0" id="wrapperProgressFill"></div>
                 </div>
 
                 <div class="progress-milestones-row">
@@ -420,14 +468,14 @@
             </div>
 
             <!-- TELEMETRY METRICS GRID (4 BOXES) -->
-            <div class="telemetry-metrics-grid" style="grid-template-columns: 1fr 1fr;">
+            <div class="telemetry-metrics-grid hmi-grid-2col">
                 <div class="metric-box">
                     <div class="m-lbl">POSTĘP OWINIĘCIA</div>
                     <div class="m-val highlight-emerald" id="valWrapperProgress">0 <span class="unit">%</span></div>
                 </div>
                 <div class="metric-box">
                     <div class="m-lbl">KAPTUREK NAWIERZCHNIOWY</div>
-                    <div class="m-val" id="valTopSheetStatus" style="font-size: 13px; font-weight: 800;">BRAK</div>
+                    <div class="m-val hmi-val-compact" id="valTopSheetStatus">BRAK</div>
                 </div>
                 <div class="metric-box">
                     <div class="m-lbl">OBROTY STOŁU</div>
@@ -435,7 +483,7 @@
                 </div>
                 <div class="metric-box">
                     <div class="m-lbl">ETAP CYKLU</div>
-                    <div class="m-val recipe-text" id="valWrapperPhase" style="color: var(--neon-emerald); font-size: 13px;">CZUWANIE</div>
+                    <div class="m-val recipe-text hmi-phase-val" id="valWrapperPhase">CZUWANIE</div>
                 </div>
             </div>
         </div>
@@ -445,16 +493,16 @@
     <!-- PALLET LOGISTICS & STATION TRACKING PIPELINE (5 STACJI LINII) -->
     <div class="cyber-card pallet-logistics-card">
         <div class="card-glow glow-cyan"></div>
-        <div class="card-header" style="margin-bottom: 0;">
+        <div class="card-header hmi-mb-0">
             <div class="machine-tag">
-                <span class="material-icons machine-icon" style="color: var(--neon-cyan);">alt_route</span>
+                <span class="material-icons machine-icon hmi-text-cyan">alt_route</span>
                 <div>
                     <div class="machine-id">LOGISTYKA I TRANSPORT PALET</div>
                     <div class="machine-name">Śledzenie Pozycji i Stanowisk Paletowych (5 Stacji Linii)</div>
                 </div>
             </div>
             <div class="header-actions-flex">
-                <div class="hud-glitch-badge" style="margin-bottom: 0;">MQTT REAL-TIME TRACKING</div>
+                <div class="hud-glitch-badge hmi-mb-0">MQTT REAL-TIME TRACKING</div>
             </div>
         </div>
 
@@ -537,7 +585,7 @@
         <!-- SECTION: REJESTR BŁĘDÓW I ALARMÓW MASZYN -->
         <div class="cyber-card errors-journal-card">
             <div class="terminal-head">
-                <div class="terminal-title" style="color: var(--neon-magenta);">
+                <div class="terminal-title hmi-text-magenta">
                     <span class="material-icons terminal-icon">warning_amber</span>
                     <span>REJESTR BŁĘDÓW I ALARMÓW MASZYN</span>
                     <span class="error-counter-badge" id="errorCounterBadge">0 zdarzeń</span>
@@ -553,7 +601,7 @@
 
             <div class="errors-journal-body" id="machineErrorsContainer">
                 <div class="error-empty-state">
-                    <span class="material-icons" style="font-size: 32px; color: var(--neon-emerald); margin-bottom: 6px;">check_circle</span>
+                    <span class="material-icons hmi-icon-32 hmi-text-emerald">check_circle</span>
                     <div>Brak zarejestrowanych błędów lub alarmów maszyn. Linia pracuje stabilnie.</div>
                 </div>
             </div>
@@ -584,7 +632,7 @@
 </div>
 
 <!-- MODAL: PALLET SCHEME CONFIGURATION -->
-<div class="cyber-modal-overlay" id="palletConfigModalOverlay" style="display: none;">
+<div class="cyber-modal-overlay hmi-init-hidden" id="palletConfigModalOverlay">
     <div class="cyber-modal-box">
         <div class="modal-glow"></div>
         <div class="cyber-modal-header">
@@ -617,18 +665,18 @@
             </div>
 
             <!-- RECIPE PRESETS -->
-            <div class="cfg-section-title" style="margin-top: 18px;">2. SZYBKIE RECEPTURY (PRESETY DLA WYBRANEJ PALETY):</div>
+            <div class="cfg-section-title hmi-mt-18">2. SZYBKIE RECEPTURY (PRESETY DLA WYBRANEJ PALETY):</div>
             <div class="preset-chips-grid" id="presetChipsContainer"></div>
 
             <!-- CUSTOM RECIPE NAME & PARAMS -->
-            <div class="cfg-section-title" style="margin-top: 18px;">3. SZCZEGÓŁOWE PARAMETRY UKŁADANIA:</div>
+            <div class="cfg-section-title hmi-mt-18">3. SZCZEGÓŁOWE PARAMETRY UKŁADANIA:</div>
             
-            <div class="cfg-input-group" style="margin-bottom: 14px;">
+            <div class="cfg-input-group hmi-mb-14">
                 <label class="cfg-label" for="cfgPresetName">
                     <span class="material-icons label-icon">bookmark</span>
                     Nazwa receptury:
                 </label>
-                <input type="text" id="cfgPresetName" class="cfg-input" placeholder="Wpisz nazwę receptury..." style="font-family: inherit; font-size: 13px;">
+                <input type="text" id="cfgPresetName" class="cfg-input hmi-input-inherit" placeholder="Wpisz nazwę receptury...">
             </div>
 
             <div class="cfg-inputs-grid">
@@ -703,5 +751,14 @@
 </div>
 
 
-<script src="{{ url_for('static', filename='js/panels/maszyny_dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_pbr_textures.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_pbr_enhancer.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_pallet_dispenser.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_slipsheet_feeder.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_bagger_signboard.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_live_sim.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_offline_state.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_charts.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_synoptic_2d.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_dashboard.js') }}?v={{ static_version }}"></script>
 {% endblock %}

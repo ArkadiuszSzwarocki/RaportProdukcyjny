@@ -3,6 +3,7 @@
   "language": "en,pl,uk",
   "import": ["@cspell/dict-pl_pl/cspell-ext.json", "@cspell/dict-uk-ua/cspell-ext.json"],
   "words": [
+    "nums", "checkweigher", "raycaster", "Wagopakowaczka", "Rolotok", "EPAL", "IPPC", "woodchip",
     "barcodes", "palletizer", "autorenew", "elems", "opakowaniaplan", "transactional", "nontransactional", "minmax", "fdilosc", "fdnr", "fdpartia", "fdprodukcja", "fdqa", "fdtermin", "fdwaga", "zuzyte", "wstecznie", "archiwizuj", "docelowa", "inw", "braki", "zasypu", "korekty", "opisy", "kolumny", "poziomy", "dodat", "inno", "przyd", "selectattr", "boczkowski", "fdr", "hrow", "wrow", "nrow", "przywrocenie", "lok",
     "wysylki", "zakladki", "mixowanie", "slownik", "zaladunki", "stepnpio", "pname", "endmacro", "previtem", "winput", "groupby", "wydozowań", "myisam",
     "nieoplacone", "pozostalo", "lastrowid", "ZALOZENIE", "bledow", "endpointu", "resolvera", "zalaczniki", "zgloszenia", "errorlevel", "Bagów", "czyszcz", "podzial", "przeklasyfik", "przesuni", "reclass", "relokac", "yxxx", "rstrip", "rejectattr", "wrctx", "blad", "qrserver", "unclipped", "multicell",

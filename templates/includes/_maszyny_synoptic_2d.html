@@ -1,0 +1,106 @@
+<!-- 2D Synoptic SCADA View of AGRO Line -->
+<section class="cyber-card hmi-synoptic-card" id="hmiSynopticCard">
+    <div class="hmi-synoptic-head">
+        <div class="machine-tag">
+            <span class="material-icons machine-icon">schema</span>
+            <div>
+                <div class="machine-id">WIDOK SYNOPTYCZNY 2D SCADA</div>
+                <div class="machine-name">Schemat technologiczny linii AGRO w czasie rzeczywistym (kliknij stację, aby zbliżyć w 3D)</div>
+            </div>
+        </div>
+        <div class="hmi-synoptic-legend">
+            <span><i class="hmi-legend-dot hmi-legend-run"></i>PRACA</span>
+            <span><i class="hmi-legend-dot hmi-legend-idle"></i>GOTOWY / IDLE</span>
+            <span><i class="hmi-legend-dot hmi-legend-warn"></i>AKCJA / ZAJĘTE</span>
+            <span><i class="hmi-legend-dot hmi-legend-alarm"></i>ALARM / OFFLINE</span>
+        </div>
+    </div>
+
+    <div class="hmi-synoptic-svg-wrap">
+        <svg class="hmi-synoptic-svg" viewBox="0 0 1160 245" role="img" aria-label="Schemat synoptyczny linii AGRO">
+            <!-- Conveyor Flow Connectors -->
+            <line id="synFlow1" class="syn-flow-line" x1="150" y1="110" x2="188" y2="110" />
+            <line id="synFlow2" class="syn-flow-line" x1="318" y1="110" x2="356" y2="110" />
+            <line id="synFlow3" class="syn-flow-line" x1="486" y1="110" x2="524" y2="110" />
+            <line id="synFlow4" class="syn-flow-line" x1="690" y1="110" x2="728" y2="110" />
+            <line id="synFlow5" class="syn-flow-line" x1="848" y1="110" x2="886" y2="110" />
+            <line id="synFlow6" class="syn-flow-line" x1="1016" y1="110" x2="1048" y2="110" />
+
+            <!-- Station 1: Wagopakowaczka -->
+            <g id="synStationBagger" class="syn-station state-idle" data-focus="bagger">
+                <rect class="syn-box" x="20" y="38" width="130" height="145" />
+                <circle class="syn-led" cx="134" cy="54" r="5" />
+                <text class="syn-title" x="32" y="60">PAKOWACZKA</text>
+                <text class="syn-sub" x="32" y="76">agroPakowaczka</text>
+                <text class="syn-metric" id="synBaggerBpm" x="32" y="112">0.0 BPM</text>
+                <text class="syn-sub" id="synBaggerTph" x="32" y="132">0.00 t/h</text>
+                <text class="syn-sub" id="synBaggerJaws" x="32" y="164">Szczęki: OTWARTE</text>
+            </g>
+
+            <!-- Station 2: Waga Dynamiczna & Zrzut -->
+            <g id="synStationScale" class="syn-station state-idle" data-focus="bagger">
+                <rect class="syn-box" x="188" y="38" width="130" height="145" />
+                <circle class="syn-led" cx="302" cy="54" r="5" />
+                <text class="syn-title" x="200" y="60">WAGA &amp; ZRZUT</text>
+                <text class="syn-sub" x="200" y="76">Tolerancja ±0.25 kg</text>
+                <text class="syn-metric" id="synScaleWeight" x="200" y="112">0.00 kg</text>
+                <text class="syn-sub" id="synScaleFlap" x="200" y="132">Klapa: ZAMKNIĘTA</text>
+                <text class="syn-sub" id="synScaleRejects" x="200" y="164">Odrzuty: 0 szt</text>
+            </g>
+
+            <!-- Station 3: Obracak & Popychacz -->
+            <g id="synStationTurner" class="syn-station state-idle" data-focus="iso">
+                <rect class="syn-box" x="356" y="38" width="130" height="145" />
+                <circle class="syn-led" cx="470" cy="54" r="5" />
+                <text class="syn-title" x="368" y="60">OBRACAK / PUSH</text>
+                <text class="syn-sub" x="368" y="76">Krok 2 &amp; Krok 3</text>
+                <text class="syn-metric" id="synTurnerState" x="368" y="112">IDLE</text>
+                <text class="syn-sub" id="synPusherState" x="368" y="132">Popychacz: STOP</text>
+                <text class="syn-sub" id="synMagazineState" x="368" y="164">Magazynek: GOTOWY</text>
+            </g>
+
+            <!-- Station 4: Paletyzator -->
+            <g id="synStationPalletizer" class="syn-station state-idle" data-focus="iso">
+                <rect class="syn-box" x="524" y="28" width="166" height="165" />
+                <circle class="syn-led" cx="674" cy="44" r="5" />
+                <text class="syn-title" x="538" y="50">PALETYZATOR</text>
+                <text class="syn-sub" x="538" y="66">agroPaletyzator (Winda)</text>
+                <text class="syn-metric" id="synPalLayer" x="538" y="104">W: 0/12 • B: 0/4</text>
+                <text class="syn-sub" id="synPalProgress" x="538" y="126">Postęp: 0% (0/50)</text>
+                <text class="syn-sub" id="synPalCount" x="538" y="150">Palety: 0 szt</text>
+                <text class="syn-sub" id="synPalEmptying" x="538" y="174">Opróżnianie: NIE</text>
+            </g>
+
+            <!-- Station 5: Rolotok Transferowy -->
+            <g id="synStationTransfer" class="syn-station state-idle" data-focus="iso">
+                <rect class="syn-box" x="728" y="48" width="120" height="125" />
+                <circle class="syn-led" cx="832" cy="64" r="5" />
+                <text class="syn-title" x="740" y="70">ROLOTOK</text>
+                <text class="syn-sub" x="740" y="86">Krok 6 Transfer</text>
+                <text class="syn-metric" id="synTransferState" x="740" y="122">WOLNY</text>
+                <text class="syn-sub" id="synTransferSig" x="740" y="150">Start owij.: 0</text>
+            </g>
+
+            <!-- Station 6: Owijarka Stretch -->
+            <g id="synStationWrapper" class="syn-station state-idle" data-focus="wrapper">
+                <rect class="syn-box" x="886" y="38" width="130" height="145" />
+                <circle class="syn-led" cx="1000" cy="54" r="5" />
+                <text class="syn-title" x="898" y="60">OWIJARKA</text>
+                <text class="syn-sub" x="898" y="76">agroOwijarka</text>
+                <text class="syn-metric" id="synWrapPct" x="898" y="112">0%</text>
+                <text class="syn-sub" id="synWrapCap" x="898" y="132">Kapturek: BRAK</text>
+                <text class="syn-sub" id="synWrapRot" x="898" y="164">Obroty: 0 obr</text>
+            </g>
+
+            <!-- Station 7: Bufor R1/R2 -->
+            <g id="synStationBuffer" class="syn-station state-idle" data-focus="wrapper">
+                <rect class="syn-box" x="1048" y="38" width="96" height="145" />
+                <circle class="syn-led" cx="1130" cy="54" r="5" />
+                <text class="syn-title" x="1058" y="60">BUFOR</text>
+                <text class="syn-sub" x="1058" y="76">Krok 9</text>
+                <text class="syn-metric" id="synBufSlots" x="1058" y="112">R1:- R2:-</text>
+                <text class="syn-sub" id="synBufFull" x="1058" y="142">WOLNY</text>
+            </g>
+        </svg>
+    </div>
+</section>

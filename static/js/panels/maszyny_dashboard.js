@@ -161,6 +161,22 @@
         build3dEuroPallet();
         rebuild3dBags(current3dLayer, current3dBag, false, 0, null, null);
 
+        window.dispatchEvent(new CustomEvent('maszyny:sceneReady', {
+            detail: {
+                kind: 'palletizer',
+                scene: scene3d,
+                camera: camera3d,
+                renderer: renderer3d,
+                controls: controls3d,
+                parts: {
+                    turnerClamp: turnerClampGroup3d,
+                    pusherPaddle: pusherPaddleMesh3d,
+                    upperPlateLeft: upperPlateLeft3d,
+                    upperPlateRight: upperPlateRight3d
+                }
+            }
+        }));
+
         // Animation Loop
         function animate3d() {
             requestAnimationFrame(animate3d);
@@ -193,35 +209,47 @@
                 if (palletGroup3d) palletGroup3d.position.x = currentPalletX;
                 if (bagsGroup3d) bagsGroup3d.position.x = currentPalletX;
 
-                // Rotate steel rollers along conveyor bed while pallet is rolling
+                // Rotate steel rollers around their own cylinder axis (local Y) while pallet is rolling
                 if (rollerMeshes3d && rollerMeshes3d.length > 0) {
-                    const rotDelta = (diffX > 0 ? 0.06 : -0.06);
-                    rollerMeshes3d.forEach(r => { r.rotation.z += rotDelta; });
+                    const rotDelta = (diffX > 0 ? 0.08 : -0.08);
+                    rollerMeshes3d.forEach(r => { r.rotation.y += rotDelta; });
                 }
             }
 
-            // Krok 2: Animated Bag Turner Clamp rotation (obracakPraca wg MQTT_PROCESS_FLOW.md)
-            if (turnerClampGroup3d && isTurnerActiveAnim) {
-                turnerClampGroup3d.rotation.y += 0.08;
-            } else if (turnerClampGroup3d) {
-                turnerClampGroup3d.rotation.y = 0;
-            }
+            // Krok 2 & Krok 3: Skip default oscillation when live 5 BPM sim drives turner/pusher directly
+            if (!window.__maszynySimActive) {
+                if (turnerClampGroup3d && isTurnerActiveAnim) {
+                    turnerClampGroup3d.rotation.y += 0.08;
+                } else if (turnerClampGroup3d) {
+                    turnerClampGroup3d.rotation.y = 0;
+                }
 
-            // Krok 3: Animated Pusher paddle movement (popychaczPraca wg MQTT_PROCESS_FLOW.md)
-            if (pusherPaddleMesh3d && isPusherActiveAnim) {
-                pusherPaddleMesh3d.position.z = -0.94 + Math.sin(Date.now() * 0.007) * 0.38;
+                if (pusherPaddleMesh3d && isPusherActiveAnim) {
+                    pusherPaddleMesh3d.position.z = -0.94 + Math.sin(Date.now() * 0.007) * 0.38;
+                }
             }
 
             // Krok 6: Outfeed transfer rollers rotation when transfer signal is active
             if (isTransferActiveAnim && rollerMeshes3d && rollerMeshes3d.length > 0) {
-                rollerMeshes3d.forEach(r => { r.rotation.z += 0.06; });
+                rollerMeshes3d.forEach(r => { r.rotation.y += 0.08; });
             }
 
+            if (window.MaszynyPalletDispenser) {
+                window.MaszynyPalletDispenser.update(0.016);
+            }
+            if (window.MaszynySlipSheetFeeder) {
+                window.MaszynySlipSheetFeeder.update(0.016);
+            }
+            if (window.MaszynyLiveSim) {
+                window.MaszynyLiveSim.update(performance.now());
+            }
+
+            if (palletGroup3d) palletGroup3d.rotation.y = 0;
+            if (bagsGroup3d) bagsGroup3d.rotation.y = 0;
+
             if (controls3d) {
-                if (autoRotate3d) {
-                    palletGroup3d.rotation.y += 0.004;
-                    bagsGroup3d.rotation.y += 0.004;
-                }
+                controls3d.autoRotate = Boolean(autoRotate3d);
+                controls3d.autoRotateSpeed = 1.2;
                 controls3d.update();
             }
             renderer3d.render(scene3d, camera3d);
@@ -311,24 +339,45 @@
         const pW = isIndustrial ? 1.0 : 0.8;
         const pL = 1.2;
 
+        const texApi = window.MaszynyPbrTextures;
+        const timberMat = (texApi && texApi.createPalletWoodMaterial)
+            ? texApi.createPalletWoodMaterial(THREE)
+            : woodMat;
+        const topBoardMat = (texApi && texApi.createPalletTopBoardMaterial)
+            ? texApi.createPalletTopBoardMaterial(THREE)
+            : timberMat;
+        const chipboardMat = (texApi && texApi.createChipboardBlockMaterial)
+            ? texApi.createChipboardBlockMaterial(THREE)
+            : timberMat;
+        const epalCornerMats = (texApi && texApi.createEpalCornerBlockMaterials)
+            ? texApi.createEpalCornerBlockMaterials(THREE)
+            : chipboardMat;
+        const ippcCenterMats = (texApi && texApi.createIppcCenterBlockMaterials)
+            ? texApi.createIppcCenterBlockMaterials(THREE)
+            : chipboardMat;
+
         const blockPositionsX = [-0.50, 0, 0.50];
         const blockPositionsZ = isIndustrial ? [-0.425, 0, 0.425] : [-0.325, 0, 0.325];
 
         // 1. Bottom Runner Skids (3 boards running along X, length 1.20m, thickness 22mm)
         const botSkidGeo = new THREE.BoxGeometry(pL, 0.022, 0.145);
         for (let bz of blockPositionsZ) {
-            const skid = new THREE.Mesh(botSkidGeo, woodMat);
+            const skid = new THREE.Mesh(botSkidGeo, timberMat);
             skid.position.set(0, 0.011, bz);
             skid.castShadow = true;
             skid.receiveShadow = true;
             pallet.add(skid);
         }
 
-        // 2. Spacer Blocks (9 blocks 145x78x145mm creating realistic forklift slots)
+        // 2. Pressed Chipboard Spacer Blocks (EPAL on corners, IPPC on outer middle, plain inside)
         const blockGeo = new THREE.BoxGeometry(0.145, 0.078, 0.145);
         for (let bx of blockPositionsX) {
             for (let bz of blockPositionsZ) {
-                const block = new THREE.Mesh(blockGeo, woodMat);
+                let bMat = chipboardMat;
+                if (bz !== 0) {
+                    bMat = (bx !== 0) ? epalCornerMats : ippcCenterMats;
+                }
+                const block = new THREE.Mesh(blockGeo, bMat);
                 block.position.set(bx, 0.061, bz);
                 block.castShadow = true;
                 block.receiveShadow = true;
@@ -339,20 +388,20 @@
         // 3. Cross Stringer Boards (3 boards running across Z, length pW, thickness 22mm)
         const crossGeo = new THREE.BoxGeometry(0.145, 0.022, pW);
         for (let bx of blockPositionsX) {
-            const cross = new THREE.Mesh(crossGeo, woodMat);
+            const cross = new THREE.Mesh(crossGeo, timberMat);
             cross.position.set(bx, 0.111, 0);
             cross.castShadow = true;
             cross.receiveShadow = true;
             pallet.add(cross);
         }
 
-        // 4. Top Deck Boards (5 for EURO or 7 for Industrial, running along X, length 1.20m)
+        // 4. Top Deck Boards with nail heads (5 for EURO or 7 for Industrial)
         if (isIndustrial) {
             const topBoardWidths = [0.145, 0.100, 0.100, 0.145, 0.100, 0.100, 0.145];
             const topBoardZ = [-0.4275, -0.285, -0.1425, 0, 0.1425, 0.285, 0.4275];
             for (let i = 0; i < 7; i++) {
                 const boardGeo = new THREE.BoxGeometry(pL, 0.022, topBoardWidths[i]);
-                const board = new THREE.Mesh(boardGeo, woodMat);
+                const board = new THREE.Mesh(boardGeo, topBoardMat);
                 board.position.set(0, 0.133, topBoardZ[i]);
                 board.castShadow = true;
                 board.receiveShadow = true;
@@ -363,7 +412,7 @@
             const topBoardZ = [-0.3275, -0.175, 0, 0.175, 0.3275];
             for (let i = 0; i < 5; i++) {
                 const boardGeo = new THREE.BoxGeometry(pL, 0.022, topBoardWidths[i]);
-                const board = new THREE.Mesh(boardGeo, woodMat);
+                const board = new THREE.Mesh(boardGeo, topBoardMat);
                 board.position.set(0, 0.133, topBoardZ[i]);
                 board.castShadow = true;
                 board.receiveShadow = true;
@@ -1028,66 +1077,45 @@
         const fun2 = new THREE.Mesh(funnelGeo, yellowMat); fun2.position.set(dispenserX, 1.60, trackZ + dispHalfZ);
         machineFrameGroup3d.add(fun1, fun2);
 
-        // Pneumatic Bottom Pallet Separator Pawls
-        const pawlGeo = new THREE.BoxGeometry(0.12, 0.06, 0.08);
-        const pawlL = new THREE.Mesh(pawlGeo, chromeMat); pawlL.position.set(dispenserX - dispHalfX + 0.02, 0.22, trackZ);
-        const pawlR = new THREE.Mesh(pawlGeo, chromeMat); pawlR.position.set(dispenserX + dispHalfX - 0.02, 0.22, trackZ);
-        machineFrameGroup3d.add(pawlL, pawlR);
-
-        // Stack of 6 Empty Pełnoprawne Wooden Pallets in Magazine Chute (At dispenserX, trackZ)
+        // Stack of Empty Pallets + 4 Side Claws (2 per side) + Intermediate Pallet on Top of Rollers (Y = 0.083m)
         const woodMat = new THREE.MeshStandardMaterial({
             color: 0xc89d66,
             roughness: 0.8,
             metalness: 0.1
         });
-
-        for (let pIdx = 0; pIdx < 6; pIdx++) {
-            const stackPallet = create3dFullEuroPalletMesh(isIndustrial, woodMat);
-            stackPallet.position.set(dispenserX, 0.055 + (pIdx * 0.144), trackZ);
-            machineFrameGroup3d.add(stackPallet);
-        }
-
-        // ─────────────────────────────────────────────────────────────
-        // 3. INTERMEDIATE PALLET WITH CARDBOARD SLIP SHEET (STANOWISKO PRZEKŁADKI)
-        // Positioned in the gap between dispenser (X: -3.20) and elevator (X: 0) at X: -1.60
-        // ─────────────────────────────────────────────────────────────
         const slipPalletX = -1.60;
 
-        // Base pełnoprawna wooden pallet on roller track
-        const slipPallet = create3dFullEuroPalletMesh(isIndustrial, woodMat);
-        slipPallet.position.set(slipPalletX, 0.055, trackZ);
-        machineFrameGroup3d.add(slipPallet);
+        if (window.MaszynyPalletDispenser) {
+            window.MaszynyPalletDispenser.build({
+                parentGroup: machineFrameGroup3d,
+                dispenserX: dispenserX,
+                slipPalletX: slipPalletX,
+                trackZ: trackZ,
+                dispHalfX: dispHalfX,
+                dispHalfZ: dispHalfZ,
+                isIndustrial: isIndustrial,
+                createPalletMesh: create3dFullEuroPalletMesh,
+                woodMat: woodMat,
+                yellowMat: yellowMat,
+                chromeMat: chromeMat,
+                rollerMeshes: rollerMeshes3d
+            });
+        }
 
-        // Cardboard Slip Sheet / Bottom Layer Sheet (Tekturowa przekładka)
-        const cardboardMat = new THREE.MeshStandardMaterial({
-            color: 0xba8c59, // Natural Kraft / Corrugated Cardboard tone
-            roughness: 0.95,
-            metalness: 0.02
-        });
-        const slipSheetGeo = new THREE.BoxGeometry(pLength - 0.04, 0.008, pWidth - 0.04);
-        const slipSheetMesh = new THREE.Mesh(slipSheetGeo, cardboardMat);
-        slipSheetMesh.position.set(slipPalletX, 0.055 + 0.144 + 0.004, trackZ);
-        slipSheetMesh.castShadow = true;
-        machineFrameGroup3d.add(slipSheetMesh);
-
-        // Slip Sheet Applicator Gantry / Vacuum Gripper Beam Overhead (Rama podajnika przekładek)
-        const gantryColGeo = new THREE.BoxGeometry(0.05, 1.40, 0.05);
-        const g1 = new THREE.Mesh(gantryColGeo, steelMat); g1.position.set(slipPalletX - 0.55, 0.70, trackZ - halfRailZ - 0.04);
-        const g2 = new THREE.Mesh(gantryColGeo, steelMat); g2.position.set(slipPalletX + 0.55, 0.70, trackZ - halfRailZ - 0.04);
-        const gantryBeamGeo = new THREE.BoxGeometry(1.20, 0.06, 0.06);
-        const gBeam = new THREE.Mesh(gantryBeamGeo, yellowMat); gBeam.position.set(slipPalletX, 1.35, trackZ - halfRailZ - 0.04);
-        machineFrameGroup3d.add(g1, g2, gBeam);
-
-        // Pneumatic Vacuum Suction Arm extending over pallet center
-        const slipArmGeo = new THREE.BoxGeometry(0.04, 0.04, halfRailZ + 0.06);
-        const slipArmMesh = new THREE.Mesh(slipArmGeo, chromeMat);
-        slipArmMesh.position.set(slipPalletX, 1.35, trackZ - (halfRailZ / 2));
-        const suctionCupGeo = new THREE.CylinderGeometry(0.04, 0.02, 0.04, 12);
-        const suctionCup1 = new THREE.Mesh(suctionCupGeo, steelMat);
-        suctionCup1.position.set(slipPalletX - 0.20, 1.31, trackZ);
-        const suctionCup2 = new THREE.Mesh(suctionCupGeo, steelMat);
-        suctionCup2.position.set(slipPalletX + 0.20, 1.31, trackZ);
-        machineFrameGroup3d.add(slipArmMesh, suctionCup1, suctionCup2);
+        // Slip-Sheet Feeder Magazine & Vacuum Suction Arm (5 cm above stack)
+        if (window.MaszynySlipSheetFeeder) {
+            window.MaszynySlipSheetFeeder.build({
+                parentGroup: machineFrameGroup3d,
+                slipPalletX: slipPalletX,
+                trackZ: trackZ,
+                halfRailZ: halfRailZ,
+                pLength: pLength,
+                pWidth: pWidth,
+                steelMat: steelMat,
+                yellowMat: yellowMat,
+                chromeMat: chromeMat
+            });
+        }
     }
 
     // Build Realistic Wooden Pallet & Steel Lift Carriage (Industrial 1.0m x 1.2m vs EURO 0.8m x 1.2m) at (X: 0, Z: 0.18)
@@ -1144,9 +1172,22 @@
         bracketR.castShadow = true;
         palletGroup3d.add(bracketL, bracketR);
 
-        // Add authentic full wooden pallet on elevator forks
+        // Add authentic full wooden EPAL pallet + gray cardboard slip sheet on elevator forks
         const elevatorPallet = create3dFullEuroPalletMesh(isIndustrial, woodMat);
         palletGroup3d.add(elevatorPallet);
+
+        const pWidth = isIndustrial ? 1.0 : 0.8;
+        const pLength = 1.2;
+        const slipMat = (window.MaszynyPbrTextures && window.MaszynyPbrTextures.createGrayCardboardMaterial)
+            ? window.MaszynyPbrTextures.createGrayCardboardMaterial(THREE)
+            : new THREE.MeshStandardMaterial({ color: 0x7e858e, roughness: 0.94, metalness: 0.02 });
+        const elevatorSlipSheet = new THREE.Mesh(
+            new THREE.BoxGeometry(pLength - 0.04, 0.008, pWidth - 0.04),
+            slipMat
+        );
+        elevatorSlipSheet.position.set(0, 0.144 + 0.004, 0);
+        elevatorSlipSheet.receiveShadow = true;
+        palletGroup3d.add(elevatorSlipSheet);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -1527,7 +1568,7 @@
         // Once lowered, it smoothly rolls out horizontally along X (+2.45m) towards wrapper!
         const isTransferring = palletizerData && (palletizerData.status === 'TRANSFER' || palletizerData.status === 'DO ODBIORU' || palletizerData.is_emptying || palletizerData.wrapper_start_signal || (palletizerData.pallet_progress_percent >= 100 && fullyDepositedLayers >= fullLayers));
         if (isTransferring) {
-            targetPalletY = 0.06;
+            targetPalletY = 0.083;
             // Roll out along X roller conveyor towards stretch wrapper
             if (currentPalletY <= 0.35) {
                 targetPalletX = 2.45;
@@ -1538,7 +1579,7 @@
             targetPalletY = 1.48; // Lifted high under split plates
             targetPalletX = 0;
         } else {
-            targetPalletY = Math.max(0.06, 1.48 - (fullyDepositedLayers * bagHeight));
+            targetPalletY = Math.max(0.083, 1.48 - (fullyDepositedLayers * bagHeight));
             targetPalletX = 0;
         }
 
@@ -1549,18 +1590,23 @@
             const isEvenLayer = (l % 2 === 0);
 
             for (let b = 1; b <= bagsInThisLayer; b++) {
-                let posX = 0, posZ = 0;
+                let posX = 0, posZ = 0, rotY = 0;
+                let curBagW = bagW;
+                let curBagL = bagL;
 
                 if (isTopLayer) {
-                    if (topLayerBags === 2) { posX = (b === 1) ? -0.194 : 0.194; posZ = 0; }
+                    if (topLayerBags === 2) { posX = (b === 1) ? -0.22 : 0.22; posZ = 0; rotY = (b === 1) ? Math.PI / 2 : -Math.PI / 2; curBagW = 0.50; curBagL = 0.33; }
                     else if (topLayerBags === 1) { posX = 0; posZ = 0; }
                     else { posX = (b % 2 === 0 ? 0.194 : -0.194); posZ = (b > 2 ? 0.294 : -0.294); }
                 } else if (bagsPerLayer === 4) {
-                    // Flush 2x2 grid forming perfectly straight walls
-                    if (b === 1) { posX = -0.194; posZ = -0.294; }
-                    else if (b === 2) { posX = 0.194; posZ = -0.294; }
-                    else if (b === 3) { posX = 0.194; posZ = 0.294; }
-                    else if (b === 4) { posX = -0.194; posZ = 0.294; }
+                    // 4-bag Pinwheel (wiatraczek) interlocking pattern matching reference diagram
+                    curBagW = 0.50;
+                    curBagL = 0.33;
+                    const mirror = isEvenLayer ? -1 : 1;
+                    if (b === 1) { posX = -0.17 * mirror; posZ = -0.26; rotY = isEvenLayer ? Math.PI : 0; }
+                    else if (b === 2) { posX = 0.26 * mirror; posZ = -0.17; rotY = -Math.PI / 2; }
+                    else if (b === 3) { posX = 0.17 * mirror; posZ = 0.26; rotY = isEvenLayer ? 0 : Math.PI; }
+                    else if (b === 4) { posX = -0.26 * mirror; posZ = 0.17; rotY = Math.PI / 2; }
                 } else if (bagsPerLayer === 5) {
                     if (!isEvenLayer) {
                         if (b <= 3) { posX = (b - 2) * 0.24; posZ = -0.18; }
@@ -1574,15 +1620,13 @@
                     posZ = (b > 2 ? 0.294 : -0.294);
                 }
 
-                const bagMesh = create3dBagMesh(
-                    bagW,
-                    bagHeight - 0.008,
-                    bagL,
-                    false,
-                    isEvenLayer
-                );
+                // Use identical AGRO PREMIUM 20 kg product bag graphic on pallet as on conveyor & split plates
+                const bagMesh = (window.MaszynyPbrTextures && window.MaszynyPbrTextures.createProductBagMesh)
+                    ? window.MaszynyPbrTextures.createProductBagMesh(THREE, curBagW, bagHeight - 0.008, curBagL)
+                    : create3dBagMesh(curBagW, bagHeight - 0.008, curBagL, false, isEvenLayer);
 
                 bagMesh.position.set(posX, layerY, posZ);
+                bagMesh.rotation.y = rotY;
                 bagsGroup3d.add(bagMesh);
             }
         }
@@ -1599,57 +1643,63 @@
         const isTurnerActive = Boolean((palletizerData && (palletizerData.turner_active || palletizerData.obracakPraca || palletizerData.obracakAktywny)) || isTurnerActiveAnim);
         const isBufferOccupied = Boolean(palletizerData && (palletizerData.buffer_occupied || palletizerData.buforPelny));
 
+        const makeLiveConveyorBag = (w, h, d, isLatest, isRot) => {
+            if (window.MaszynyPbrTextures && window.MaszynyPbrTextures.createProductBagMesh) {
+                const m = window.MaszynyPbrTextures.createProductBagMesh(THREE, w, h, d);
+                if (isRot) m.rotation.y = Math.PI / 2;
+                return m;
+            }
+            return create3dBagMesh(w, h, d, isLatest, isRot);
+        };
+
         // 2a. SACK IN SEALING JAWS OF WAGOPAKOWACZKA (X: -6.20, Y: 0.82)
         // ONLY rendered while sealing jaws are actively closed (MQTT szczekiZamkniete)
         if (isJawsClosed) {
-            const bagInJaws = create3dBagMesh(0.36, 0.50, 0.22, true, false);
+            const bagInJaws = makeLiveConveyorBag(0.36, 0.50, 0.22, true, false);
             bagInJaws.position.set(-6.20, 0.82, infeedZ);
             upperBagsGroup3d.add(bagInJaws);
         }
 
-        // 2b. SACK ON SHORT TAKEAWAY CONVEYOR (X: -5.55, Y: 0.42)
-        // ONLY rendered when actively producing and a sack was just discharged from jaws
+        // 2b. SACK ON SHORT TAKEAWAY CONVEYOR (X: -5.55, Y: 0.44)
         if (isBaggerProducing && isJawsClosed) {
-            const bagOnTakeaway = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, false, false);
-            bagOnTakeaway.position.set(-5.55, 0.42, infeedZ);
+            const bagOnTakeaway = makeLiveConveyorBag(0.50, 0.11, 0.33, false, false);
+            bagOnTakeaway.position.set(-5.55, 0.44, infeedZ);
             upperBagsGroup3d.add(bagOnTakeaway);
         }
 
         // 2c. SACK ON INCLINE CONVEYOR BELT (X: -4.45, Y: 1.125, Tilted +45.6°)
-        // ONLY rendered when actively producing at nominal speed
         if (isBaggerProducing && bpm >= 6) {
-            const bagOnIncline = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, false, false);
+            const bagOnIncline = makeLiveConveyorBag(0.50, 0.11, 0.33, false, false);
             bagOnIncline.position.set(-4.45, 1.125, infeedZ);
             bagOnIncline.rotation.z = 0.796;
             upperBagsGroup3d.add(bagOnIncline);
         }
 
         // 2d. SACK ON CHECKWEIGHER SCALE BED (X: -3.45)
-        // ONLY rendered when actively producing and scale detects bag presence
         if (isScaleBagDetected && !isRejectActive) {
-            const bagOnEntry = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, true, false);
+            const bagOnEntry = makeLiveConveyorBag(0.50, 0.11, 0.33, true, false);
             bagOnEntry.position.set(-3.45, infeedY, infeedZ);
             upperBagsGroup3d.add(bagOnEntry);
         }
 
         // 2e. Rejected bag dropping through chute if reject flap is active (X: -2.63)
         if (isRejectActive) {
-            const rejectedBag = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, true, false);
+            const rejectedBag = makeLiveConveyorBag(0.50, 0.11, 0.33, true, false);
             rejectedBag.rotation.z = -Math.PI / 4;
             rejectedBag.position.set(-2.63, 1.45, infeedZ);
             upperBagsGroup3d.add(rejectedBag);
         }
 
-        // 2f. Intermediate extension belt (X: -1.75) - only if buffer sensor is active or continuous active flow
+        // 2f. Intermediate extension belt (X: -1.75)
         if (isBufferOccupied || (bpm >= 10 && isBaggerProducing && (currentBag > 0 || currentLayer > 0))) {
-            const bagOnMiddle = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, false, false);
+            const bagOnMiddle = makeLiveConveyorBag(0.50, 0.11, 0.33, false, false);
             bagOnMiddle.position.set(-1.75, infeedY, infeedZ);
             upperBagsGroup3d.add(bagOnMiddle);
         }
 
-        // 2g. Lead-in section (X: -1.40) - only in high throughput continuous flow
+        // 2g. Lead-in section (X: -1.40)
         if (bpm >= 14 && isBaggerProducing && currentBag > 0) {
-            const bagOnLeadIn = create3dBagMesh(0.54, bagHeight - 0.008, 0.36, false, false);
+            const bagOnLeadIn = makeLiveConveyorBag(0.50, 0.11, 0.33, false, false);
             bagOnLeadIn.position.set(-1.40, infeedY, infeedZ);
             upperBagsGroup3d.add(bagOnLeadIn);
         }
@@ -1663,15 +1713,15 @@
                 turnerShouldRotate = (!isCurrentEven && (nextBagIdx === 1 || nextBagIdx === 3)) || (isCurrentEven && (nextBagIdx === 2 || nextBagIdx === 4));
             }
 
-            const bagOnTurner = create3dBagMesh(
-                turnerShouldRotate ? 0.36 : 0.54,
-                bagHeight - 0.008,
-                turnerShouldRotate ? 0.54 : 0.36,
-                currentBag === 0,
-                turnerShouldRotate
-            );
+            const bagOnTurner = makeLiveConveyorBag(0.50, 0.11, 0.33, currentBag === 0, turnerShouldRotate);
             bagOnTurner.position.set(-1.05, infeedY, infeedZ);
             upperBagsGroup3d.add(bagOnTurner);
+        }
+
+        // During 5 BPM live sim, maszyny_live_sim.js drives upper bags, turner, pusher, and split plates smoothly
+        if (window.__maszynySimActive) {
+            upperBagsGroup3d.clear();
+            return;
         }
 
         // 3. RENDER BAGS ON RECEIVING CONVEYOR & SPLIT FORMATION PLATES
@@ -1802,6 +1852,10 @@
 
         build3dWrapperStationaryMast();
         build3dWrapperTurntable();
+
+        window.dispatchEvent(new CustomEvent('maszyny:sceneReady', {
+            detail: { kind: 'wrapper', scene: sceneWrapper3d, camera: cameraWrapper3d, renderer: rendererWrapper3d, controls: controlsWrapper3d }
+        }));
         // Note: Pallet on turntable will be rendered dynamically by renderWrapperSection based on ST4 telemetry
 
         function animateWrapper3d() {
@@ -1985,75 +2039,25 @@
         const woodMat = new THREE.MeshStandardMaterial({ color: 0xc89d66, roughness: 0.8, metalness: 0.1 });
         const isIndustrial = !String(currentConfig.pallet_type || '').toUpperCase().includes('EURO');
 
-        if (isIndustrial) {
-            const topBoardWidths = [0.145, 0.100, 0.100, 0.145, 0.100, 0.100, 0.145];
-            const topBoardX = [-0.4275, -0.285, -0.1425, 0, 0.1425, 0.285, 0.4275];
-            for (let i = 0; i < 7; i++) {
-                const boardGeo = new THREE.BoxGeometry(topBoardWidths[i], 0.022, 1.2);
-                const board = new THREE.Mesh(boardGeo, woodMat);
-                board.position.set(topBoardX[i], 0.133, 0);
-                board.castShadow = true;
-                wrapperPalletGroup3d.add(board);
-            }
-            for (let pos of [-0.5, 0, 0.5]) {
-                const crossGeo = new THREE.BoxGeometry(1.0, 0.022, 0.145);
-                const crossBoard = new THREE.Mesh(crossGeo, woodMat);
-                crossBoard.position.set(0, 0.111, pos);
-                crossBoard.castShadow = true;
-                wrapperPalletGroup3d.add(crossBoard);
-            }
-            for (let bx of [-0.425, 0, 0.425]) {
-                for (let bz of [-0.5, 0, 0.5]) {
-                    const blockGeo = new THREE.BoxGeometry(0.145, 0.078, 0.145);
-                    const block = new THREE.Mesh(blockGeo, woodMat);
-                    block.position.set(bx, 0.061, bz);
-                    block.castShadow = true;
-                    wrapperPalletGroup3d.add(block);
-                }
-                const botGeo = new THREE.BoxGeometry(0.145, 0.022, 1.2);
-                const botBoard = new THREE.Mesh(botGeo, woodMat);
-                botBoard.position.set(bx, 0.011, 0);
-                wrapperPalletGroup3d.add(botBoard);
-            }
-        } else {
-            const topBoardWidths = [0.145, 0.100, 0.145, 0.100, 0.145];
-            const topBoardX = [-0.3275, -0.175, 0, 0.175, 0.3275];
-            for (let i = 0; i < 5; i++) {
-                const boardGeo = new THREE.BoxGeometry(topBoardWidths[i], 0.022, 1.2);
-                const board = new THREE.Mesh(boardGeo, woodMat);
-                board.position.set(topBoardX[i], 0.133, 0);
-                board.castShadow = true;
-                wrapperPalletGroup3d.add(board);
-            }
-            for (let pos of [-0.5, 0, 0.5]) {
-                const crossGeo = new THREE.BoxGeometry(0.8, 0.022, 0.145);
-                const crossBoard = new THREE.Mesh(crossGeo, woodMat);
-                crossBoard.position.set(0, 0.111, pos);
-                crossBoard.castShadow = true;
-                wrapperPalletGroup3d.add(crossBoard);
-            }
-            for (let bx of [-0.325, 0, 0.325]) {
-                for (let bz of [-0.5, 0, 0.5]) {
-                    const blockGeo = new THREE.BoxGeometry(0.145, 0.078, 0.145);
-                    const block = new THREE.Mesh(blockGeo, woodMat);
-                    block.position.set(bx, 0.061, bz);
-                    block.castShadow = true;
-                    wrapperPalletGroup3d.add(block);
-                }
-                const botGeo = new THREE.BoxGeometry(0.145, 0.022, 1.2);
-                const botBoard = new THREE.Mesh(botGeo, woodMat);
-                botBoard.position.set(bx, 0.011, 0);
-                wrapperPalletGroup3d.add(botBoard);
-            }
-        }
+        // Reuse realistic EPAL wooden pallet + gray cardboard slip sheet
+        const wrapperEpalPallet = create3dFullEuroPalletMesh(isIndustrial, woodMat);
+        wrapperEpalPallet.rotation.y = Math.PI / 2;
+        wrapperPalletGroup3d.add(wrapperEpalPallet);
+
+        const slipMat = (window.MaszynyPbrTextures && window.MaszynyPbrTextures.createGrayCardboardMaterial)
+            ? window.MaszynyPbrTextures.createGrayCardboardMaterial(THREE)
+            : new THREE.MeshStandardMaterial({ color: 0x7e858e, roughness: 0.94, metalness: 0.02 });
+        const wSlipW = isIndustrial ? 0.96 : 0.76;
+        const wrapperSlip = new THREE.Mesh(new THREE.BoxGeometry(wSlipW, 0.008, 1.16), slipMat);
+        wrapperSlip.position.set(0, 0.144 + 0.004, 0);
+        wrapperPalletGroup3d.add(wrapperSlip);
 
         const bagHeight = 0.095;
-        const baseHeight = 0.144;
+        const baseHeight = 0.152;
         const fullLayers = (layersCount !== undefined && layersCount !== null) ? layersCount : (currentConfig.full_layers || 12);
         const bagsPerLayer = currentConfig.bags_per_layer || 4;
         const topLayerBags = (topBagsCount !== undefined && topBagsCount !== null) ? topBagsCount : (currentConfig.top_layer_bags !== undefined ? currentConfig.top_layer_bags : 2);
 
-        // Exact Euro Pallet matching dimensions (0.80m x 1.20m)
         const bagW = 0.385;
         const bagL = 0.585;
 
@@ -2062,13 +2066,18 @@
             const layerY = baseHeight + (l - 1) * bagHeight + (bagHeight / 2);
 
             for (let b = 1; b <= bagsPerLayer; b++) {
-                let posX = 0, posZ = 0;
+                let posX = 0, posZ = 0, rotY = 0;
+                let curW = bagW;
+                let curL = bagL;
 
                 if (bagsPerLayer === 4) {
-                    if (b === 1) { posX = -0.194; posZ = -0.294; }
-                    else if (b === 2) { posX = 0.194; posZ = -0.294; }
-                    else if (b === 3) { posX = 0.194; posZ = 0.294; }
-                    else if (b === 4) { posX = -0.194; posZ = 0.294; }
+                    curW = 0.50;
+                    curL = 0.33;
+                    const mirror = isEven ? -1 : 1;
+                    if (b === 1) { posX = -0.17 * mirror; posZ = -0.26; rotY = isEven ? Math.PI : 0; }
+                    else if (b === 2) { posX = 0.26 * mirror; posZ = -0.17; rotY = -Math.PI / 2; }
+                    else if (b === 3) { posX = 0.17 * mirror; posZ = 0.26; rotY = isEven ? 0 : Math.PI; }
+                    else if (b === 4) { posX = -0.26 * mirror; posZ = 0.17; rotY = Math.PI / 2; }
                 } else if (bagsPerLayer === 5) {
                     if (!isEven) {
                         if (b <= 3) { posX = (b - 2) * 0.24; posZ = -0.18; }
@@ -2082,14 +2091,11 @@
                     posZ = (b > 2 ? 0.294 : -0.294);
                 }
 
-                const bagMesh = create3dBagMesh(
-                    bagW,
-                    bagHeight - 0.008,
-                    bagL,
-                    false,
-                    isEven
-                );
+                const bagMesh = (window.MaszynyPbrTextures && window.MaszynyPbrTextures.createProductBagMesh)
+                    ? window.MaszynyPbrTextures.createProductBagMesh(THREE, curW, bagHeight - 0.008, curL)
+                    : create3dBagMesh(curW, bagHeight - 0.008, curL, false, isEven);
                 bagMesh.position.set(posX, layerY, posZ);
+                bagMesh.rotation.y = rotY;
                 wrapperPalletGroup3d.add(bagMesh);
             }
         }
@@ -2540,10 +2546,14 @@
     // TELEMETRY & LIVE POLLING
     // ─────────────────────────────────────────────────────────────
     async function fetchTelemetry() {
-        if (isPaused) return;
+        if (isPaused || window.__maszynySimActive) return;
 
         try {
-            const res = await fetch('/api/machines/telemetry/live');
+            const res = await fetch('/api/machines/telemetry/live', {
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
             if (!res.ok) return;
             const payload = await res.json();
             if (!payload.success || !payload.data) return;
@@ -2555,6 +2565,7 @@
     }
 
     function renderDashboard(data) {
+        window.dispatchEvent(new CustomEvent('maszyny:telemetry', { detail: data }));
         const broker = data.broker || {};
         const machines = data.machines || {};
         const bagger = machines.bagger || {};
@@ -3319,6 +3330,9 @@
             });
         }
     });
+
+    // Expose dashboard renderer for decoupled simulation modules
+    window.renderMaszynyDashboard = renderDashboard;
 
     // Initialize
     initTheme();

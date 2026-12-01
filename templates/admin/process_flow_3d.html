@@ -2,6 +2,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin/process_flow_3d.css') }}?v={{ static_version }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/panels/industrial_hmi_shared.css') }}?v={{ static_version }}">
 {% endblock %}
 
 {% block content %}
@@ -14,7 +15,7 @@
     <header class="pf-header">
         <div class="pf-title-wrap">
             <div class="pf-glitch-badge">
-                <span class="material-icons" style="font-size: 14px;">view_in_ar</span>
+                <span class="material-icons pf-ic-14">view_in_ar</span>
                 MES • 3D DIGITAL TWIN & MQTT PROCESS FLOW
             </div>
             <h1 class="pf-title">Centrum Diagnostyki Przepływu Procesu 3D</h1>
@@ -24,7 +25,7 @@
         <div class="pf-header-actions">
             <!-- Theme Toggle -->
             <button type="button" class="pf-btn-action pf-btn-theme" id="pfThemeBtn" title="Przełącz motyw (Ciemny / Jasny)">
-                <span class="material-icons" style="font-size: 16px;">contrast</span>
+                <span class="material-icons pf-ic-16">contrast</span>
                 MOTYW
             </button>
 
@@ -39,7 +40,7 @@
 
             <!-- Signal Latency -->
             <div class="pf-chip">
-                <span class="material-icons" style="font-size: 18px; color: var(--pf-cyan);">schedule</span>
+                <span class="material-icons pf-ic-18 pf-c-cyan">schedule</span>
                 <div>
                     <div class="pf-chip-label">SYGNAŁ MASZYNY</div>
                     <div class="pf-chip-val" id="pfLatencyText">0.0s temu</div>
@@ -48,7 +49,7 @@
 
             <!-- Link to 2D Monitor -->
             <a href="/admin/master/mqtt" class="pf-btn-action">
-                <span class="material-icons" style="font-size: 16px;">list_alt</span>
+                <span class="material-icons pf-ic-16">list_alt</span>
                 TABELA MQTT
             </a>
         </div>
@@ -58,12 +59,12 @@
     <section class="pf-stepper-card">
         <div class="pf-stepper-head">
             <div class="pf-stepper-title">
-                <span class="material-icons" style="font-size: 16px;">linear_scale</span>
+                <span class="material-icons pf-ic-16">linear_scale</span>
                 Sekwencja Procesu MQTT (Krok po Kroku)
             </div>
             <div class="pf-stepper-legend">
-                <span class="pf-legend-item"><span class="pf-dot online" style="width:7px;height:7px;"></span> Aktywny Krok</span>
-                <span class="pf-legend-item"><span class="pf-dot" style="width:7px;height:7px;background:#10b981;"></span> Ukończony</span>
+                <span class="pf-legend-item"><span class="pf-dot online pf-dot-sm"></span> Aktywny Krok</span>
+                <span class="pf-legend-item"><span class="pf-dot pf-dot-done"></span> Ukończony</span>
             </div>
         </div>
 
@@ -171,30 +172,30 @@
     </section>
 
     <!-- 3D DIGITAL TWIN VIEWPORT -->
-    <section class="pf-viewport-card" id="pfViewportCard">
+    <section class="pf-viewport-card hmi-studio-frame" id="pfViewportCard">
         <!-- Top Toolbar -->
         <div class="pf-viewport-toolbar">
             <div class="pf-cam-group">
                 <button type="button" class="pf-cam-btn active" id="camBtn_iso" title="Widok izometryczny 3D">
-                    <span class="material-icons" style="font-size: 14px;">view_in_ar</span> IZO
+                    <span class="material-icons pf-ic-14">view_in_ar</span> IZO
                 </button>
                 <button type="button" class="pf-cam-btn" id="camBtn_top" title="Widok z góry">
-                    <span class="material-icons" style="font-size: 14px;">layers</span> GÓRA
+                    <span class="material-icons pf-ic-14">layers</span> GÓRA
                 </button>
                 <button type="button" class="pf-cam-btn" id="camBtn_front" title="Widok z przodu">
-                    <span class="material-icons" style="font-size: 14px;">view_agenda</span> PRZÓD
+                    <span class="material-icons pf-ic-14">view_agenda</span> PRZÓD
                 </button>
                 <button type="button" class="pf-cam-btn" id="camBtn_reset" title="Zresetuj pozycję kamery">
-                    <span class="material-icons" style="font-size: 14px;">restart_alt</span> RESET
+                    <span class="material-icons pf-ic-14">restart_alt</span> RESET
                 </button>
             </div>
 
             <div class="pf-view-actions">
                 <button type="button" class="pf-tool-btn" id="btnAutoRotate3d" title="Włącz / wyłącz automatyczny obrót 360°">
-                    <span class="material-icons" style="font-size: 16px;">sync</span> OBRÓT 360°
+                    <span class="material-icons pf-ic-16">sync</span> OBRÓT 360°
                 </button>
                 <button type="button" class="pf-tool-btn" id="btnFullscreen3d" title="Tryb pełnoekranowy">
-                    <span class="material-icons" style="font-size: 16px;">fullscreen</span> PEŁNY EKRAN
+                    <span class="material-icons pf-ic-16">fullscreen</span> PEŁNY EKRAN
                 </button>
             </div>
         </div>
@@ -259,8 +260,8 @@
                     </div>
                 </div>
 
-                <div class="pf-card-header" style="margin-top: 4px;">
-                    <span style="font-size: 0.74rem; color: var(--pf-text-muted);">STAN KLAPY ZRZUTU:</span>
+                <div class="pf-card-header pf-mt-4">
+                    <span class="pf-sub-lbl">STAN KLAPY ZRZUTU:</span>
                     <span class="pf-card-status" id="pfStatusFlap">ZAMKNIĘTY</span>
                 </div>
             </div>
@@ -270,7 +271,7 @@
                 <div class="pf-card-glow pf-glow-emerald"></div>
                 <div class="pf-card-header">
                     <div class="pf-card-title-wrap">
-                        <span class="material-icons pf-card-icon" style="color: var(--pf-emerald);">layers</span>
+                        <span class="material-icons pf-card-icon pf-c-emerald">layers</span>
                         <div>
                             <div class="pf-card-name">Robot Paletyzujący & Winda</div>
                             <div class="pf-card-topic">iot-2/type/cMT2108X2/id/agroPaletyzator</div>
@@ -292,18 +293,18 @@
 
                 <div>
                     <div class="pf-progress-bar-wrap">
-                        <div class="pf-progress-bar-fill" id="pfPalProgressBar" style="width: 0%;"></div>
+                        <div class="pf-progress-bar-fill pf-bar-w0" id="pfPalProgressBar"></div>
                     </div>
                 </div>
 
                 <div class="pf-metric-row">
                     <div class="pf-metric-tile">
                         <span class="pf-metric-label">OBRACAK / POPYCHACZ</span>
-                        <span class="pf-metric-val" style="font-size: 0.85rem;" id="pfValTurnerPusher">GOTOWE</span>
+                        <span class="pf-metric-val pf-val-sm" id="pfValTurnerPusher">GOTOWE</span>
                     </div>
                     <div class="pf-metric-tile">
                         <span class="pf-metric-label">MAGAZYNEK PALET</span>
-                        <span class="pf-metric-val" style="font-size: 0.85rem;" id="pfValMagCount">8 szt.</span>
+                        <span class="pf-metric-val pf-val-sm" id="pfValMagCount">8 szt.</span>
                     </div>
                 </div>
             </div>
@@ -313,7 +314,7 @@
                 <div class="pf-card-glow pf-glow-amber"></div>
                 <div class="pf-card-header">
                     <div class="pf-card-title-wrap">
-                        <span class="material-icons pf-card-icon" style="color: var(--pf-amber);">loop</span>
+                        <span class="material-icons pf-card-icon pf-c-amber">loop</span>
                         <div>
                             <div class="pf-card-name">Owijarka Stretch & Kapturek</div>
                             <div class="pf-card-topic">iot-2/type/cMT2108X2/id/agroOwijarka</div>
@@ -329,13 +330,13 @@
                     </div>
                     <div class="pf-metric-tile">
                         <span class="pf-metric-label">FAZA / CYKL</span>
-                        <span class="pf-metric-val" style="font-size: 0.85rem;" id="pfValWrapPhase">IDLE</span>
+                        <span class="pf-metric-val pf-val-sm" id="pfValWrapPhase">IDLE</span>
                     </div>
                 </div>
 
                 <div>
                     <div class="pf-progress-bar-wrap">
-                        <div class="pf-progress-bar-fill" id="pfWrapProgressBar" style="width: 0%; background: linear-gradient(90deg, var(--pf-amber), var(--pf-rose));"></div>
+                        <div class="pf-progress-bar-fill pf-bar-wrap-w0" id="pfWrapProgressBar"></div>
                     </div>
                 </div>
 
@@ -346,7 +347,7 @@
                     </div>
                     <div class="pf-metric-tile">
                         <span class="pf-metric-label">TOP-SHEET</span>
-                        <span class="pf-metric-val" style="font-size: 0.85rem;" id="pfValTopSheet">OCZEKIWANIE</span>
+                        <span class="pf-metric-val pf-val-sm" id="pfValTopSheet">OCZEKIWANIE</span>
                     </div>
                 </div>
             </div>
@@ -356,7 +357,7 @@
                 <div class="pf-card-glow pf-glow-violet"></div>
                 <div class="pf-card-header">
                     <div class="pf-card-title-wrap">
-                        <span class="material-icons pf-card-icon" style="color: var(--pf-violet);">view_week</span>
+                        <span class="material-icons pf-card-icon pf-c-violet">view_week</span>
                         <div>
                             <div class="pf-card-name">Bufor Odbiorczy (Rolki)</div>
                             <div class="pf-card-topic">rolki1zajete • rolki2zajete • buforPelny</div>
@@ -378,7 +379,7 @@
 
                 <div class="pf-metric-tile">
                     <span class="pf-metric-label">STATUS WYJAZDU</span>
-                    <span class="pf-metric-val" style="font-size: 0.82rem; color: var(--pf-emerald);">GOTOWY DO ODBIORU WÓZKIEM</span>
+                    <span class="pf-metric-val pf-val-ready">GOTOWY DO ODBIORU WÓZKIEM</span>
                 </div>
             </div>
         </div>
@@ -399,35 +400,35 @@
 
                 <div class="pf-sim-btn-grid">
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('bag_ok')" title="Wygeneruj worek o wadze prawidłowej">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-emerald);">check_circle</span>
+                        <span class="material-icons pf-ic-16 pf-c-emerald">check_circle</span>
                         Worek OK (25.0kg)
                     </button>
                     <button type="button" class="pf-sim-btn danger" onclick="pfSimulateStep('reject_test')" title="Odrzuć worek z niedowagą">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-rose);">eject</span>
+                        <span class="material-icons pf-ic-16 pf-c-rose">eject</span>
                         Test Zrzutu
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('turner_cycle')" title="Uruchom obrót obracaka">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-cyan);">rotate_right</span>
+                        <span class="material-icons pf-ic-16 pf-c-cyan">rotate_right</span>
                         Cykl Obracaka
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('pusher_cycle')" title="Przesuń worek przepychaczem">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-amber);">swipe_right</span>
+                        <span class="material-icons pf-ic-16 pf-c-amber">swipe_right</span>
                         Przepychacz
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('layer_inc')" title="Dodaj worek i zwiększ postęp palety">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-emerald);">add_box</span>
+                        <span class="material-icons pf-ic-16 pf-c-emerald">add_box</span>
                         Kolejny Worek
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('transfer_start')" title="Sygnał transferu palety do owijarki">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-cyan);">forward</span>
+                        <span class="material-icons pf-ic-16 pf-c-cyan">forward</span>
                         Transfer do Owij.
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('wrapper_cycle')" title="Przebieg cyklu owijania 0-100%">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-amber);">autorenew</span>
+                        <span class="material-icons pf-ic-16 pf-c-amber">autorenew</span>
                         Cykl Owijarki
                     </button>
                     <button type="button" class="pf-sim-btn" onclick="pfSimulateStep('buffer_toggle')" title="Zmień zajętość rolek bufora">
-                        <span class="material-icons" style="font-size: 16px; color: var(--pf-violet);">view_column</span>
+                        <span class="material-icons pf-ic-16 pf-c-violet">view_column</span>
                         Stan Bufora
                     </button>
                 </div>
@@ -437,7 +438,7 @@
             <div class="pf-card">
                 <div class="pf-card-header">
                     <div class="pf-card-title-wrap">
-                        <span class="material-icons pf-card-icon" style="color: var(--pf-emerald);">fact_check</span>
+                        <span class="material-icons pf-card-icon pf-c-emerald">fact_check</span>
                         <div>
                             <div class="pf-card-name">Checklista Poprawności MQTT</div>
                             <div class="pf-card-topic">5 warunków integralności procesu</div>
@@ -472,5 +473,7 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/panels/maszyny_pbr_textures.js') }}?v={{ static_version }}"></script>
+<script src="{{ url_for('static', filename='js/panels/maszyny_pbr_enhancer.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/admin/process_flow_3d.js') }}?v={{ static_version }}"></script>
 {% endblock %}

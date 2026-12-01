@@ -206,6 +206,20 @@
         setupCameraControls();
         setupToolbarButtons();
 
+        if (window.MaszynyPbrEnhancer) {
+            window.MaszynyPbrEnhancer.enhanceScene({
+                scene: scene,
+                renderer: renderer,
+                camera: camera,
+                controls: controls,
+                container: container,
+                floorWidth: 38,
+                floorDepth: 16,
+                floorCenterX: 3.0,
+                floorY: -0.02
+            });
+        }
+
         // Run Animation Loop
         animate();
 
@@ -625,21 +639,39 @@
     // ==========================================
     function buildSingleEuroPalletMesh(isCastShadow = true) {
         const palGroup = new THREE.Group();
+        const texApi = window.MaszynyPbrTextures;
+        const timberMat = (texApi && texApi.createPalletWoodMaterial)
+            ? texApi.createPalletWoodMaterial(THREE)
+            : materials.woodPallet;
+        const topDeckMat = (texApi && texApi.createPalletTopBoardMaterial)
+            ? texApi.createPalletTopBoardMaterial(THREE)
+            : timberMat;
+        const chipboardMat = (texApi && texApi.createChipboardBlockMaterial)
+            ? texApi.createChipboardBlockMaterial(THREE)
+            : timberMat;
+        const epalMats = (texApi && texApi.createEpalCornerBlockMaterials)
+            ? texApi.createEpalCornerBlockMaterials(THREE)
+            : chipboardMat;
+        const ippcMats = (texApi && texApi.createIppcCenterBlockMaterials)
+            ? texApi.createIppcCenterBlockMaterials(THREE)
+            : chipboardMat;
 
         // 3 Bottom skid boards
         const skidGeo = new THREE.BoxGeometry(1.2, 0.022, 0.14);
         [-0.43, 0, 0.43].forEach(z => {
-            const skid = new THREE.Mesh(skidGeo, materials.woodPallet);
+            const skid = new THREE.Mesh(skidGeo, timberMat);
             skid.position.set(0, 0.011, z);
             skid.castShadow = isCastShadow;
             palGroup.add(skid);
         });
 
-        // 9 Wooden blocks
+        // 9 Pressed chipboard spacer blocks with EPAL / IPPC stamps
         const blockGeo = new THREE.BoxGeometry(0.14, 0.078, 0.14);
         [-0.53, 0, 0.53].forEach(x => {
             [-0.43, 0, 0.43].forEach(z => {
-                const block = new THREE.Mesh(blockGeo, materials.woodPallet);
+                let bMat = chipboardMat;
+                if (z !== 0) bMat = (x !== 0) ? epalMats : ippcMats;
+                const block = new THREE.Mesh(blockGeo, bMat);
                 block.position.set(x, 0.061, z);
                 block.castShadow = isCastShadow;
                 palGroup.add(block);
@@ -649,16 +681,16 @@
         // 3 Stringer crossboards
         const stringerGeo = new THREE.BoxGeometry(0.14, 0.022, 1.0);
         [-0.53, 0, 0.53].forEach(x => {
-            const stringer = new THREE.Mesh(stringerGeo, materials.woodPallet);
+            const stringer = new THREE.Mesh(stringerGeo, timberMat);
             stringer.position.set(x, 0.111, 0);
             stringer.castShadow = isCastShadow;
             palGroup.add(stringer);
         });
 
-        // 5 Top deck boards
+        // 5 Top deck boards with nail heads
         const topDeckGeo = new THREE.BoxGeometry(1.2, 0.022, 0.14);
         [-0.43, -0.22, 0, 0.22, 0.43].forEach(z => {
-            const deck = new THREE.Mesh(topDeckGeo, materials.woodPallet);
+            const deck = new THREE.Mesh(topDeckGeo, topDeckMat);
             deck.position.set(0, 0.133, z);
             deck.castShadow = isCastShadow;
             palGroup.add(deck);
@@ -783,9 +815,9 @@
             elevatorPistonMesh.position.y = elevatorHeightCurrent / 2;
         }
 
-        // 6. Pallet Outfeed Transfer Rolling Animation
+        // 6. Pallet Outfeed Transfer Rolling Animation (spin around cylinder axis Y)
         if (liveData.palletizer.isTransferring || isTransferAnimRunning) {
-            conveyorRollers.forEach(r => { r.rotation.z += 0.08; });
+            conveyorRollers.forEach(r => { r.rotation.y += 0.08; });
         }
 
         // 7. Stretch Wrapper Turntable & Film Carriage
@@ -858,7 +890,9 @@
     // ==========================================
     async function fetchLiveTelemetry() {
         try {
-            const resp = await fetch('/machines/telemetry/live', {
+            const resp = await fetch('/api/machines/telemetry/live', {
+                cache: 'no-store',
+                credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
             if (!resp.ok) return;
@@ -872,13 +906,18 @@
     }
 
     function applyTelemetryData(d) {
-        const bagger = d.bagger || {};
-        const pal = d.palletizer || {};
-        const wrap = d.wrapper || {};
-        const cw = d.checkweigher || {};
+        const machines = d.machines || {};
+        const broker = d.broker || {};
+        const bagger = machines.bagger || d.bagger || {};
+        const pal = machines.palletizer || d.palletizer || {};
+        const wrap = machines.wrapper || d.wrapper || {};
+        const cw = machines.checkweigher || d.checkweigher || {};
 
-        liveData.connected = d.is_connected !== false;
-        liveData.lastSeenSec = d.time_since_update || 0;
+        const connectedFlag = broker.is_connected !== undefined ? broker.is_connected : d.is_connected;
+        liveData.connected = Boolean(connectedFlag);
+        liveData.lastSeenSec = broker.time_since_update_sec !== undefined
+            ? broker.time_since_update_sec
+            : (d.time_since_update || 0);
 
         // Bagger
         liveData.bagger.status = bagger.status || 'OFFLINE';
