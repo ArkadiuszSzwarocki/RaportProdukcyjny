@@ -397,6 +397,15 @@ def zapisz_wpis():
         )
         return jsonify({"success": success, "message": msg, "created_ssccs": created_ssccs})
 
+    sys_loc = data.get('lokalizacja_systemowa')
+    if not sys_loc and (data.get('paleta_id') or data.get('nr_palety')):
+        sys_loc = InwentaryzacjaService.resolve_current_system_location(
+            data.get('paleta_id'),
+            data.get('typ_palety'),
+            data.get('linia', 'PSD'),
+            data.get('nr_palety'),
+        )
+
     success, msg = InwentaryzacjaService.add_entry(
         data['sesja_id'],
         data.get('paleta_id'),
@@ -412,7 +421,8 @@ def zapisz_wpis():
         data.get('data_produkcji'),
         data.get('data_przydatnosci'),
         data.get('typ_opakowania', 'brak'),
-        data.get('jednostka', 'kg')
+        data.get('jednostka', 'kg'),
+        lokalizacja_systemowa=sys_loc,
     )
 
     return jsonify({"success": success, "message": msg})

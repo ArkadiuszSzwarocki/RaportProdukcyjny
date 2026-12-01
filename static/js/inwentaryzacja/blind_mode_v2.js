@@ -563,6 +563,7 @@ async function submitBlindWeight() {
         typ_palety: mapTyp,
         nazwa: paleta.nazwa,
         lokalizacja: targetLoc,
+        lokalizacja_systemowa: paleta.lokalizacja || '',
         nr_partii: paleta.nr_partii || 'BRAK',
         waga_systemowa: paleta.waga || 0,
         waga_faktyczna: waga_faktyczna,

@@ -690,7 +690,65 @@ class InwentaryzacjaService:
             return None
 
     @staticmethod
-    def add_entry(sesja_id, paleta_id, typ_palety, nazwa, lokalizacja, nr_partii, waga_systemowa, waga_faktyczna, user_login, linia='PSD', nr_palety=None, data_produkcji=None, data_przydatnosci=None, typ_opakowania='brak', jednostka='kg'):
+    def _ensure_system_location_column(cursor):
+        """Idempotently ensure lokalizacja_systemowa column exists in magazyn_inwentaryzacja_wpisy."""
+        try:
+            cursor.execute(
+                """
+                SELECT 1
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'magazyn_inwentaryzacja_wpisy'
+                  AND COLUMN_NAME = 'lokalizacja_systemowa'
+                LIMIT 1
+                """
+            )
+            if not cursor.fetchone():
+                cursor.execute(
+                    "ALTER TABLE magazyn_inwentaryzacja_wpisy "
+                    "ADD COLUMN lokalizacja_systemowa VARCHAR(100) NULL AFTER lokalizacja"
+                )
+        except Exception:
+            pass
+
+    @staticmethod
+    def resolve_current_system_location(paleta_id, typ_palety, linia='PSD', nr_palety=None):
+        """Lookup a pallet's current system location before saving an inventory entry."""
+        if not paleta_id and not (nr_palety and str(nr_palety).strip()):
+            return None
+        t_low = str(typ_palety or '').strip().lower()
+        linia_up = str(linia or 'PSD').strip().upper()
+        if 'opak' in t_low:
+            table = get_table_name('magazyn_opakowania', linia_up)
+        elif 'dodat' in t_low:
+            table = 'magazyn_dodatki'
+        elif 'got' in t_low or 'wyr' in t_low or 'pal' in t_low:
+            table = get_table_name('magazyn_palety', linia_up)
+        else:
+            table = get_table_name('magazyn_surowce', linia_up)
+
+        conn = get_db_connection()
+        try:
+            cur = conn.cursor()
+            if paleta_id:
+                cur.execute(f"SELECT lokalizacja FROM {table} WHERE id = %s LIMIT 1", (int(paleta_id),))
+                row = cur.fetchone()
+                if row and row[0]:
+                    return str(row[0]).strip()
+            if nr_palety and str(nr_palety).strip():
+                clean_sscc = str(nr_palety).replace('(00)', '').replace(']C1', '').strip().upper()
+                cur.execute(f"SELECT lokalizacja FROM {table} WHERE UPPER(nr_palety) = %s LIMIT 1", (clean_sscc,))
+                row = cur.fetchone()
+                if row and row[0]:
+                    return str(row[0]).strip()
+            return None
+        except Exception:
+            return None
+        finally:
+            conn.close()
+
+    @staticmethod
+    def add_entry(sesja_id, paleta_id, typ_palety, nazwa, lokalizacja, nr_partii, waga_systemowa, waga_faktyczna, user_login, linia='PSD', nr_palety=None, data_produkcji=None, data_przydatnosci=None, typ_opakowania='brak', jednostka='kg', lokalizacja_systemowa=None):
 
         conn = get_db_connection()
         try:
@@ -779,16 +837,30 @@ class InwentaryzacjaService:
                 existing = cursor.fetchone()
 
             if existing:
-                cursor.execute(
-                    "UPDATE magazyn_inwentaryzacja_wpisy SET nr_palety = COALESCE(nr_palety, %s), waga_faktyczna = %s, lokalizacja = %s, data_produkcji = %s, data_przydatnosci = %s, typ_opakowania = %s, data_wpisu = NOW(), user_login = %s, jednostka = %s WHERE id = %s",
-                    (nr_palety, waga_faktyczna, lokalizacja, d_prod, d_przyd, typ_opakowania, user_login, jednostka, existing[0])
-                )
+                if lokalizacja_systemowa is not None:
+                    InwentaryzacjaService._ensure_system_location_column(cursor)
+                    cursor.execute(
+                        "UPDATE magazyn_inwentaryzacja_wpisy SET nr_palety = COALESCE(nr_palety, %s), waga_faktyczna = %s, lokalizacja = %s, lokalizacja_systemowa = COALESCE(NULLIF(lokalizacja_systemowa, ''), %s), data_produkcji = %s, data_przydatnosci = %s, typ_opakowania = %s, data_wpisu = NOW(), user_login = %s, jednostka = %s WHERE id = %s",
+                        (nr_palety, waga_faktyczna, lokalizacja, lokalizacja_systemowa, d_prod, d_przyd, typ_opakowania, user_login, jednostka, existing[0])
+                    )
+                else:
+                    cursor.execute(
+                        "UPDATE magazyn_inwentaryzacja_wpisy SET nr_palety = COALESCE(nr_palety, %s), waga_faktyczna = %s, lokalizacja = %s, data_produkcji = %s, data_przydatnosci = %s, typ_opakowania = %s, data_wpisu = NOW(), user_login = %s, jednostka = %s WHERE id = %s",
+                        (nr_palety, waga_faktyczna, lokalizacja, d_prod, d_przyd, typ_opakowania, user_login, jednostka, existing[0])
+                    )
 
             else:
-                cursor.execute(
-                    "INSERT INTO magazyn_inwentaryzacja_wpisy (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, nr_partii, data_produkcji, data_przydatnosci, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, nr_partii, d_prod, d_przyd, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka)
-                )
+                if lokalizacja_systemowa is not None:
+                    InwentaryzacjaService._ensure_system_location_column(cursor)
+                    cursor.execute(
+                        "INSERT INTO magazyn_inwentaryzacja_wpisy (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, lokalizacja_systemowa, nr_partii, data_produkcji, data_przydatnosci, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, lokalizacja_systemowa, nr_partii, d_prod, d_przyd, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka)
+                    )
+                else:
+                    cursor.execute(
+                        "INSERT INTO magazyn_inwentaryzacja_wpisy (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, nr_partii, data_produkcji, data_przydatnosci, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (sesja_id, paleta_id, nr_palety, typ_palety, nazwa, lokalizacja, nr_partii, d_prod, d_przyd, waga_systemowa, waga_faktyczna, typ_opakowania, user_login, linia, jednostka)
+                    )
 
             conn.commit()
             return True, "Wpis zapisany"
@@ -851,10 +923,18 @@ class InwentaryzacjaService:
             cursor.execute("SELECT * FROM magazyn_inwentaryzacja_wpisy WHERE sesja_id = %s", (sesja_id,))
             entries = cursor.fetchall()
             
-            # Compare and calculate diff
+            # Compare and calculate diff + detect location discrepancies (found from another location)
             for e in entries:
                 e['roznica'] = e['waga_faktyczna'] - e['waga_systemowa']
-                e['alert'] = abs(e['roznica']) > 0.1 # Some threshold
+                sys_loc = str(e.get('lokalizacja_systemowa') or '').strip()
+                act_loc = str(e.get('lokalizacja') or '').strip()
+                e['przeniesiona'] = bool(
+                    sys_loc
+                    and act_loc
+                    and float(e.get('waga_faktyczna') or 0) > 0
+                    and InwentaryzacjaService.normalize_loc_key(sys_loc) != InwentaryzacjaService.normalize_loc_key(act_loc)
+                )
+                e['alert'] = abs(e['roznica']) > 0.1 or e['przeniesiona']
             
             return sorted(entries, key=lambda entry: (
                 InwentaryzacjaService.inventory_location_order(entry.get('lokalizacja')),

@@ -116,6 +116,7 @@
             <select id="diffFilterSelect" onchange="filterReportTable()" style="padding: 10px 15px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13px; outline: none; background: white; font-weight: 600; color: #334155; cursor: pointer; flex: 1;">
                 <option value="all">Wszystkie pozycje</option>
                 <option value="diffs">Tylko różnice (niezgodności)</option>
+                <option value="relocated">Tylko znalezione z innej lokalizacji</option>
                 <option value="ok">Tylko zgodne (0 różnicy)</option>
                 <option value="missing">Tylko braki (minus)</option>
                 <option value="surplus">Tylko nadwyżki (plus)</option>
@@ -141,8 +142,15 @@
             <tbody>
                 {% for e in entries %}
                 {% set diff = e.waga_faktyczna - e.waga_systemowa %}
-                <tr style="border-bottom: 1px solid #f1f5f9; {% if diff != 0 %}background: #fffbeb;{% endif %}">
-                    <td style="padding: 15px; font-family: monospace; font-weight: 700; color: #2563eb;">{{ e.lokalizacja }}</td>
+                <tr data-relocated="{{ '1' if e.przeniesiona else '0' }}" style="border-bottom: 1px solid #f1f5f9; {% if e.przeniesiona %}background: #eff6ff;{% elif diff != 0 %}background: #fffbeb;{% endif %}">
+                    <td style="padding: 15px; font-family: monospace; font-weight: 700; color: #2563eb;">
+                        {{ e.lokalizacja }}
+                        {% if e.przeniesiona %}
+                        <div style="margin-top: 3px; font-size: 10px; font-weight: 800; color: #1d4ed8;">
+                            z: {{ e.lokalizacja_systemowa }}
+                        </div>
+                        {% endif %}
+                    </td>
                     <td style="padding: 15px; font-size: 12px; color: #64748b;">
                         {% if e.nr_palety %}#{{ e.nr_palety }}{% elif e.paleta_id %}#{{ e.paleta_id }}{% else %}—{% endif %}
                     </td>
@@ -151,9 +159,14 @@
                         <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
                             Partia: {{ e.nr_partii or '-' }} | ID: {{ e.nr_palety or (('#' ~ e.paleta_id) if e.paleta_id else 'NOWA') }}
                         </div>
+                        {% if e.przeniesiona %}
+                        <div style="margin-top: 5px; display: inline-block; background: #dbeafe; color: #1d4ed8; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; border: 1px solid #93c5fd;">
+                            📍 ZNALEZIONO Z INNEJ LOKALIZACJI ({{ e.lokalizacja_systemowa }} → {{ e.lokalizacja }})
+                        </div>
+                        {% endif %}
                         {% if e.waga_faktyczna <= 0 and e.paleta_id %}
-                        <div style="margin-top: 5px; display: inline-block; background: #fee2e2; color: #dc2626; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; border: 1px solid #fecaca;">
-                            ⚠️ DO USUNIĘCIA Z BAZY
+                        <div style="margin-top: 5px; display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; border: 1px solid #fcd34d;">
+                            📦 DO BUFORA INW_BRAKI
                         </div>
                         {% endif %}
                     </td>
@@ -358,7 +371,8 @@ function filterReportTable() {
         const productInfo = productCell.innerText.toLowerCase();
         
         const diffText = diffCell.innerText.trim();
-        const isDiff = diffText !== '0' && diffText !== '';
+        const isRelocated = row.getAttribute('data-relocated') === '1';
+        const isDiff = (diffText !== '0' && diffText !== '') || isRelocated;
         const isMinus = diffText.includes('-');
         const isPlus = diffText.includes('+');
 
@@ -369,6 +383,8 @@ function filterReportTable() {
         let matchesDiff = true;
         if (diffFilter === 'diffs') {
             matchesDiff = isDiff;
+        } else if (diffFilter === 'relocated') {
+            matchesDiff = isRelocated;
         } else if (diffFilter === 'ok') {
             matchesDiff = !isDiff;
         } else if (diffFilter === 'missing') {
