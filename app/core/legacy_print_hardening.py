@@ -126,11 +126,11 @@ def _load_delivery_pallet_label(cursor, pallet_ref, dostawa_id=None, line_hint='
         for item in items:
             if not isinstance(item, dict) or item.get('rejected'):
                 continue
-            cand_refs = [
+            candidate_refs = [
                 str(item.get('nr_palety') or '').strip().upper(),
                 str(item.get('sourcePalletNo') or '').strip().upper(),
             ]
-            if ref_norm not in cand_refs:
+            if ref_norm not in candidate_refs:
                 continue
 
             raw_qty = item.get('netWeight')

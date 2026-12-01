@@ -436,14 +436,14 @@
 <script>
     window.PRZYJECIE_RUCHU_CONFIG = {
         isExternalDelivery: {{ 'true' if is_external else 'false' }},
-    dostawaId: { { dostawa.id | tojson } },
-    linia: { { linia | tojson } },
-    totalCount: { { total_count | int } },
-    postListUrl: { { (url_for('magazyn_dostawy.reception_view', linia = linia) if is_external else url_for('magazyn_dostawy.lista_dostaw', linia = linia)) | tojson } },
-    labelPreviewBaseUrl: { { url_for('magazyn_dostawy.podglad_etykiety') | tojson } },
-    reprintEndpointUrl: { { url_for('magazyn_dostawy.dodruk_etykiet') | tojson } },
-    pdfPreviewPrinterId: '__PDF_PREVIEW__',
-        pendingPrintItems: { { pending_print_items | tojson } }
+        dostawaId: {{ dostawa.id | tojson }},
+        linia: {{ linia | tojson }},
+        totalCount: {{ total_count | int }},
+        postListUrl: {{ (url_for('magazyn_dostawy.reception_view', linia=linia) if is_external else url_for('magazyn_dostawy.lista_dostaw', linia=linia)) | tojson }},
+        labelPreviewBaseUrl: {{ url_for('magazyn_dostawy.podglad_etykiety') | tojson }},
+        reprintEndpointUrl: {{ url_for('magazyn_dostawy.dodruk_etykiet') | tojson }},
+        pdfPreviewPrinterId: '__PDF_PREVIEW__',
+        pendingPrintItems: {{ pending_print_items | tojson }}
     };
 </script>
 <script src="{{ url_for('static', filename='js/magazyn_dostawy/przyjecie_ruchu.js', v=static_version) }}"></script>

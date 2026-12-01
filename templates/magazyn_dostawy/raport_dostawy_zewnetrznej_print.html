@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="pl">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -125,68 +124,23 @@
             word-break: break-all;
         }
 
-        .detail-table col.c-lp {
-            width: 3%;
-        }
-
-        .detail-table col.c-product {
-            width: auto;
-        }
-
-        .detail-table col.c-qty {
-            width: 6%;
-        }
-
-        .detail-table col.c-unit {
-            width: 4%;
-        }
-
-        .detail-table col.c-pallet {
-            width: 10%;
-        }
-
-        .detail-table col.c-batch {
-            width: 5%;
-        }
-
-        .detail-table col.c-prod-date {
-            width: 5%;
-        }
-
-        .detail-table col.c-exp-date {
-            width: 5%;
-        }
-
-        .detail-table col.c-source {
-            width: 4.5%;
-        }
-
-        .detail-table col.c-target {
-            width: 4.5%;
-        }
-
-        .detail-table col.c-issued {
-            width: 5%;
-        }
-
-        .detail-table col.c-accepted {
-            width: 5%;
-        }
-
-        .detail-table col.c-time {
-            width: 9%;
-        }
-
-        .detail-table col.c-status {
-            width: auto;
-        }
-
-        .detail-table col.c-reason {
-            width: 13%;
-        }
-
-        .detail-table th.c-status,
-        .detail-table td.c-status {
+        .detail-table col.c-lp { width: 3%; }
+        .detail-table col.c-product { width: auto; }
+        .detail-table col.c-qty { width: 6%; }
+        .detail-table col.c-unit { width: 4%; }
+        .detail-table col.c-pallet { width: 10%; }
+        .detail-table col.c-batch { width: 5%; }
+        .detail-table col.c-prod-date { width: 5%; }
+        .detail-table col.c-exp-date { width: 5%; }
+        .detail-table col.c-source { width: 4.5%; }
+        .detail-table col.c-target { width: 4.5%; }
+        .detail-table col.c-issued { width: 5%; }
+        .detail-table col.c-accepted { width: 5%; }
+        .detail-table col.c-time { width: 9%; }
+        .detail-table col.c-status { width: auto; }
+        .detail-table col.c-reason { width: 13%; }
+        
+        .detail-table th.c-status, .detail-table td.c-status {
             white-space: nowrap;
         }
 
@@ -215,14 +169,14 @@
             font-family: Consolas, "Courier New", monospace;
         }
 
-        .c-product {
-            text-align: left;
-        }
+            .c-product {
+                text-align: left;
+            }
 
-        .c-status {
-            text-align: center;
-            white-space: nowrap;
-        }
+            .c-status {
+                text-align: center;
+                white-space: nowrap;
+            }
 
         .right {
             text-align: right;
@@ -340,7 +294,7 @@
             padding: 12px 16px;
             margin-bottom: 14px;
             flex-wrap: wrap;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
         }
 
         .print-control-left {
@@ -426,32 +380,16 @@
             border-radius: 10px;
             font-weight: 700;
             font-size: 13px;
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
             display: none;
             align-items: center;
             gap: 8px;
             color: #fff;
         }
-
-        .report-toast.success {
-            background: #166534;
-            border: 1px solid #22c55e;
-        }
-
-        .report-toast.danger {
-            background: #991b1b;
-            border: 1px solid #ef4444;
-        }
-
-        .report-toast.warning {
-            background: #92400e;
-            border: 1px solid #f59e0b;
-        }
-
-        .report-toast.info {
-            background: #1e40af;
-            border: 1px solid #3b82f6;
-        }
+        .report-toast.success { background: #166534; border: 1px solid #22c55e; }
+        .report-toast.danger { background: #991b1b; border: 1px solid #ef4444; }
+        .report-toast.warning { background: #92400e; border: 1px solid #f59e0b; }
+        .report-toast.info { background: #1e40af; border: 1px solid #3b82f6; }
 
         @media (max-width: 980px) {
             .meta-grid {
@@ -578,7 +516,6 @@
         }
     </style>
 </head>
-
 <body>
     <div class="container">
         <!-- Pasek narzędziowy wydruku etykiet -->
@@ -587,8 +524,7 @@
                 <span class="material-icons" style="color: #2563eb; font-size: 22px;">local_printshop</span>
                 <div>
                     <div style="font-weight: 800; font-size: 14px;">Wydruk etykiet ZPL / PDF</div>
-                    <div style="font-size: 11px; color: #64748b;">Druk etykiet całej dostawy zewnętrznej lub
-                        pojedynczych palet</div>
+                    <div style="font-size: 11px; color: #64748b;">Druk etykiet całej dostawy zewnętrznej lub pojedynczych palet</div>
                 </div>
             </div>
             <div class="print-control-right">
@@ -596,12 +532,10 @@
                     <option value="">-- Wybierz drukarkę ZPL --</option>
                     <option value="__PDF_PREVIEW__">📄 Podgląd / PDF (test)</option>
                     {% for pr in printers %}
-                    <option value="{{ pr.id }}">🖨️ {{ pr.nazwa }}{% if pr.lokalizacja %} ({{ pr.lokalizacja }}){% endif
-                        %}</option>
+                    <option value="{{ pr.id }}">🖨️ {{ pr.nazwa }}{% if pr.lokalizacja %} ({{ pr.lokalizacja }}){% endif %}</option>
                     {% endfor %}
                 </select>
-                <button type="button" id="bulkReprintBtn" class="btn-print-action primary"
-                    onclick="printAllReportLabels()">
+                <button type="button" id="bulkReprintBtn" class="btn-print-action primary" onclick="printAllReportLabels()">
                     <span class="material-icons" style="font-size: 16px;">print</span> Drukuj wszystkie etykiety (2 szt)
                 </button>
             </div>
@@ -614,8 +548,7 @@
                     <p class="subtitle">Wygenerowano: {{ generated_at }}</p>
                 </div>
                 <div style="text-align: right;">
-                    <div style="font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 700;">NR
-                        WZ</div>
+                    <div style="font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 700;">NR WZ</div>
                     <div class="mono" style="font-size: 16px; font-weight: 800;">{{ dostawa.order_ref or '-' }}</div>
                 </div>
             </div>
@@ -640,11 +573,11 @@
                     <div class="meta-label">Status dostawy</div>
                     <div class="meta-value" style="font-weight: 800;">
                         {% if dostawa.status == 'COMPLETED' %}
-                        ZAKOŃCZONA
+                            ZAKOŃCZONA
                         {% elif dostawa.status == 'OCZEKUJE' %}
-                        OCZEKUJĄCA
+                            OCZEKUJĄCA
                         {% else %}
-                        {{ dostawa.status }}
+                            {{ dostawa.status }}
                         {% endif %}
                     </div>
                 </div>
@@ -654,105 +587,102 @@
         <div class="section">
             <div class="section-head">Szczegoly pozycji</div>
             <div class="table-scroll">
-                {% set ns = namespace(has_rejections=false) %}
-                {% for row in rows %}
+            {% set ns = namespace(has_rejections=false) %}
+            {% for row in rows %}
                 {% if row.rejected %}
-                {% set ns.has_rejections = true %}
+                    {% set ns.has_rejections = true %}
                 {% endif %}
-                {% endfor %}
-                <table class="detail-table" style="min-width: 1200px;">
-                    <colgroup>
-                        <col class="c-lp" style="width: 3%;">
-                        <col class="c-product" style="width: auto;">
-                        <col class="c-qty" style="width: 6%;">
-                        <col class="c-unit" style="width: 4%;">
-                        <col class="c-pallet" style="width: 10%;">
-                        <col class="c-batch" style="width: 5%;">
-                        <col class="c-prod-date" style="width: 7%;">
-                        <col class="c-exp-date" style="width: 7%;">
-                        <col class="c-target" style="width: 8%;">
-                        <col class="c-time" style="width: 8%;">
-                        <col class="c-user" style="width: 8%;">
-                        <col class="c-status" style="width: auto;">
-                        <col class="c-action action-col" style="width: 7%;">
+            {% endfor %}
+            <table class="detail-table" style="min-width: 1200px;">
+                <colgroup>
+                    <col class="c-lp" style="width: 3%;">
+                    <col class="c-product" style="width: auto;">
+                    <col class="c-qty" style="width: 6%;">
+                    <col class="c-unit" style="width: 4%;">
+                    <col class="c-pallet" style="width: 10%;">
+                    <col class="c-batch" style="width: 5%;">
+                    <col class="c-prod-date" style="width: 7%;">
+                    <col class="c-exp-date" style="width: 7%;">
+                    <col class="c-target" style="width: 8%;">
+                    <col class="c-time" style="width: 8%;">
+                    <col class="c-user" style="width: 8%;">
+                    <col class="c-status" style="width: auto;">
+                    <col class="c-action action-col" style="width: 7%;">
+                    {% if ns.has_rejections %}
+                    <col class="c-reason" style="width: 13%;">
+                    {% endif %}
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="center">Lp.</th>
+                        <th>Produkt</th>
+                        <th class="right">Ilosc</th>
+                        <th>Jm</th>
+                        <th>Nr palety</th>
+                        <th>Partia</th>
+                        <th>Data prod.</th>
+                        <th>Data przyd.</th>
+                        <th>Dokąd</th>
+                        <th class="c-time">CZAS PRZYJ. / ROZLOK.</th>
+                        <th>KTO PRZYJĄŁ</th>
+                        <th class="c-status">Status</th>
+                        <th class="center action-col">Etykieta</th>
                         {% if ns.has_rejections %}
-                        <col class="c-reason" style="width: 13%;">
+                        <th>Powod odrzucenia</th>
                         {% endif %}
-                    </colgroup>
-                    <thead>
-                        <tr>
-                            <th class="center">Lp.</th>
-                            <th>Produkt</th>
-                            <th class="right">Ilosc</th>
-                            <th>Jm</th>
-                            <th>Nr palety</th>
-                            <th>Partia</th>
-                            <th>Data prod.</th>
-                            <th>Data przyd.</th>
-                            <th>Dokąd</th>
-                            <th class="c-time">CZAS PRZYJ. / ROZLOK.</th>
-                            <th>KTO PRZYJĄŁ</th>
-                            <th class="c-status">Status</th>
-                            <th class="center action-col">Etykieta</th>
-                            {% if ns.has_rejections %}
-                            <th>Powod odrzucenia</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for row in rows %}
-                        <tr{% if row.rejected %} class="row-rejected" {% endif %}>
-                            <td class="center">{{ row.lp }}</td>
-                            <td>{{ row.product_name }}</td>
-                            <td class="right">{{ '%.2f'|format(row.qty) }}</td>
-                            <td>{{ row.unit }}</td>
-                            <td class="mono">{{ row.nr_palety }}</td>
-                            <td>{{ row.nr_partii }}</td>
-                            <td>{{ row.data_produkcji }}</td>
-                            <td>{{ row.data_przydatnosci }}</td>
-                            <td>{{ row.target_location }}</td>
-                            <td>
-                                {% set dt = row.accepted_at if row.accepted else (row.rejected_at if row.rejected else
-                                '-') %}
-                                {% if dt != '-' %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr{% if row.rejected %} class="row-rejected"{% endif %}>
+                        <td class="center">{{ row.lp }}</td>
+                        <td>{{ row.product_name }}</td>
+                        <td class="right">{{ '%.2f'|format(row.qty) }}</td>
+                        <td>{{ row.unit }}</td>
+                        <td class="mono">{{ row.nr_palety }}</td>
+                        <td>{{ row.nr_partii }}</td>
+                        <td>{{ row.data_produkcji }}</td>
+                        <td>{{ row.data_przydatnosci }}</td>
+                        <td>{{ row.target_location }}</td>
+                        <td>
+                            {% set dt = row.accepted_at if row.accepted else (row.rejected_at if row.rejected else '-') %}
+                            {% if dt != '-' %}
                                 {{ dt.split('T')[-1][:8] if 'T' in dt else dt.split(' ')[-1][:8] }}
-                                {% else %}
-                                -
-                                {% endif %}
-                            </td>
-                            <td>{{ row.accepted_by if row.accepted else (row.rejected_by if row.rejected else '-') }}
-                            </td>
-                            <td class="center c-status">
-                                {% if row.rejected %}
-                                <span class="pill pill-rejected">{{ row.status_label }}</span>
-                                {% elif row.accepted %}
-                                <span class="pill">{{ row.status_label }}</span>
-                                {% else %}
-                                <span class="pill pill-pending">{{ row.status_label }}</span>
-                                {% endif %}
-                            </td>
-                            <td class="center action-col">
-                                {% if row.nr_palety and row.nr_palety != '-' %}
-                                <button type="button" class="btn-row-reprint" title="Wydrukuj etykietę tej palety"
-                                    onclick="reprintRowLabel('{{ row.nr_palety }}', '{{ (row.product_name or '')|replace("'", "\\'") }}', '{{ row.nr_partii }}', '{{ row.data_produkcji }}', '{{ row.data_przydatnosci }}', {{ row.qty }}, '{{ 'packaging' if row.unit == 'szt' else 'surowiec' }}')">
-                                    <span class="material-icons" style="font-size: 14px;">print</span> Drukuj
-                                </button>
-                                {% else %}
-                                -
-                                {% endif %}
-                            </td>
-                            {% if ns.has_rejections %}
-                            <td>{{ row.rejected_reason if row.rejected else '-' }}</td>
-                            {% endif %}
-                            </tr>
                             {% else %}
-                            <tr>
-                                <td colspan="{% if ns.has_rejections %}12{% else %}11{% endif %}" class="center">Brak
-                                    pozycji w raporcie.</td>
-                            </tr>
-                            {% endfor %}
-                    </tbody>
-                </table>
+                                -
+                            {% endif %}
+                        </td>
+                        <td>{{ row.accepted_by if row.accepted else (row.rejected_by if row.rejected else '-') }}</td>
+                        <td class="center c-status">
+                            {% if row.rejected %}
+                            <span class="pill pill-rejected">{{ row.status_label }}</span>
+                            {% elif row.accepted %}
+                            <span class="pill">{{ row.status_label }}</span>
+                            {% else %}
+                            <span class="pill pill-pending">{{ row.status_label }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="center action-col">
+                            {% if row.nr_palety and row.nr_palety != '-' %}
+                            <button type="button" class="btn-row-reprint" title="Wydrukuj etykietę tej palety"
+                                onclick="reprintRowLabel('{{ row.nr_palety }}', '{{ (row.product_name or '')|replace("'", "\\'") }}', '{{ row.nr_partii }}', '{{ row.data_produkcji }}', '{{ row.data_przydatnosci }}', {{ row.qty }}, '{{ 'packaging' if row.unit == 'szt' else 'surowiec' }}')">
+                                <span class="material-icons" style="font-size: 14px;">print</span> Drukuj
+                            </button>
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        {% if ns.has_rejections %}
+                        <td>{{ row.rejected_reason if row.rejected else '-' }}</td>
+                        {% endif %}
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="{% if ns.has_rejections %}12{% else %}11{% endif %}" class="center">Brak pozycji w raporcie.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
             </div>
         </div>
 
@@ -798,9 +728,9 @@
 
             <div class="totals">
                 {% if moved_total_rows %}
-                {% for row in moved_total_rows %}
+                    {% for row in moved_total_rows %}
                 <div class="total-chip moved">Przyjęto: {{ '%.2f'|format(row.qty) }} {{ row.unit }}</div>
-                {% endfor %}
+                    {% endfor %}
                 {% else %}
                 <div class="total-chip moved">Przyjęto: brak</div>
                 {% endif %}
@@ -808,7 +738,7 @@
                 {% for row in rejected_total_rows %}
                 <div class="total-chip rejected">Odrzucono: {{ '%.2f'|format(row.qty) }} {{ row.unit }}</div>
                 {% endfor %}
-
+                
                 {% for row in pending_total_rows %}
                 <div class="total-chip pending">Oczekuje: {{ '%.2f'|format(row.qty) }} {{ row.unit }}</div>
                 {% endfor %}
@@ -825,202 +755,198 @@
         </div>
 
         <div class="system-note">
-            <div><strong>Informacja systemowa:</strong> Ten raport zostal wygenerowany automatycznie przez system
-                RaportProdukcyjny.</div>
-            <div>W ramach obowiazujacej procedury wewnetrznej loginy uzytkownikow (np. wydajacego i przyjmujacego towar)
-                stanowia elektroniczny odpowiednik podpisu i sa traktowane jako autoryzacja czynnosci.</div>
+            <div><strong>Informacja systemowa:</strong> Ten raport zostal wygenerowany automatycznie przez system RaportProdukcyjny.</div>
+            <div>W ramach obowiazujacej procedury wewnetrznej loginy uzytkownikow (np. wydajacego i przyjmujacego towar) stanowia elektroniczny odpowiednik podpisu i sa traktowane jako autoryzacja czynnosci.</div>
         </div>
 
         <div class="footer-actions">
             <button onclick="printMovementReport()" class="btn primary">🖨️ Drukuj raport (A4)</button>
-            <button onclick="sendOsipDeliveryReportEmail({{ dostawa.id }})" id="btnSendOsipEmail" class="btn"
-                style="background: #2563eb; color: #ffffff; border: none; font-weight: 700;">
+            <button onclick="sendOsipDeliveryReportEmail({{ dostawa.id }})" id="btnSendOsipEmail" class="btn" style="background: #2563eb; color: #ffffff; border: none; font-weight: 700;">
                 📧 Wyślij raport E-mail
             </button>
-            <a href="{{ url_for('magazyn_dostawy.reception_view', linia=(dostawa.linia or 'PSD')) }}"
-                class="btn">Powrot</a>
+            <a href="{{ url_for('magazyn_dostawy.reception_view', linia=(dostawa.linia or 'PSD')) }}" class="btn">Powrot</a>
         </div>
     </div>
 
     <div id="reportToast" class="report-toast"></div>
 
     <script>
-        async function sendOsipDeliveryReportEmail(dostawaId) {
-            const btn = document.getElementById('btnSendOsipEmail');
-            if (!btn) return;
-            const oldText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ Wysyłanie e-mail...';
+    async function sendOsipDeliveryReportEmail(dostawaId) {
+        const btn = document.getElementById('btnSendOsipEmail');
+        if (!btn) return;
+        const oldText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Wysyłanie e-mail...';
 
-            try {
-                const resp = await fetch(`/magazyn-dostawy/api/send-osip-report/${dostawaId}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
-                });
-                const data = await resp.json();
-                if (data.success) {
-                    showReportToast(data.message || 'Raport wysłany na e-mail OSIP.', 'success');
-                } else {
-                    showReportToast('Błąd: ' + (data.error || 'Nie udało się wysłać raportu'), 'danger');
-                }
-            } catch (e) {
-                showReportToast('Błąd komunikacji z serwerem.', 'danger');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = oldText;
-            }
-        }
-
-        const labelPreviewBaseUrl = {{ url_for('magazyn_dostawy.podglad_etykiety') | tojson }};
-        const reprintEndpointUrl = {{ url_for('magazyn_dostawy.dodruk_etykiet') | tojson }};
-        const reportRows = {{ rows| tojson }};
-        const pdfPreviewPrinterId = '__PDF_PREVIEW__';
-
-        function showReportToast(msg, kind) {
-            const toast = document.getElementById('reportToast');
-            if (!toast) return;
-            toast.className = 'report-toast ' + (kind || 'info');
-            toast.textContent = msg;
-            toast.style.display = 'flex';
-            setTimeout(() => {
-                toast.style.display = 'none';
-            }, 3500);
-        }
-
-        function openLabelPreview(payload) {
-            const params = new URLSearchParams({
-                nr_palety: String((payload && payload.nr_palety) || '').trim() || '---',
-                product_name: String((payload && payload.product_name) || '').trim() || 'Brak nazwy',
-                nr_partii: String((payload && payload.nr_partii) || '').trim() || '---',
-                data_produkcji: String((payload && payload.data_produkcji) || '').trim() || '---',
-                data_przydatnosci: String((payload && payload.data_przydatnosci) || '').trim() || '---',
-                qty: String((payload && payload.qty) || 0),
-                p_type: String((payload && payload.p_type) || 'surowiec'),
-                linia: String('{{ dostawa.linia or "PSD" }}').toUpperCase(),
+        try {
+            const resp = await fetch(`/magazyn-dostawy/api/send-osip-report/${dostawaId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
             });
-            window.open(`${labelPreviewBaseUrl}?${params.toString()}`, '_blank', 'noopener');
+            const data = await resp.json();
+            if (data.success) {
+                showReportToast(data.message || 'Raport wysłany na e-mail OSIP.', 'success');
+            } else {
+                showReportToast('Błąd: ' + (data.error || 'Nie udało się wysłać raportu'), 'danger');
+            }
+        } catch (e) {
+            showReportToast('Błąd komunikacji z serwerem.', 'danger');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldText;
+        }
+    }
+
+    const labelPreviewBaseUrl = {{ url_for('magazyn_dostawy.podglad_etykiety')|tojson }};
+    const reprintEndpointUrl = {{ url_for('magazyn_dostawy.dodruk_etykiet')|tojson }};
+    const reportRows = {{ rows|tojson }};
+    const pdfPreviewPrinterId = '__PDF_PREVIEW__';
+
+    function showReportToast(msg, kind) {
+        const toast = document.getElementById('reportToast');
+        if (!toast) return;
+        toast.className = 'report-toast ' + (kind || 'info');
+        toast.textContent = msg;
+        toast.style.display = 'flex';
+        setTimeout(() => {
+            toast.style.display = 'none';
+        }, 3500);
+    }
+
+    function openLabelPreview(payload) {
+        const params = new URLSearchParams({
+            nr_palety: String((payload && payload.nr_palety) || '').trim() || '---',
+            product_name: String((payload && payload.product_name) || '').trim() || 'Brak nazwy',
+            nr_partii: String((payload && payload.nr_partii) || '').trim() || '---',
+            data_produkcji: String((payload && payload.data_produkcji) || '').trim() || '---',
+            data_przydatnosci: String((payload && payload.data_przydatnosci) || '').trim() || '---',
+            qty: String((payload && payload.qty) || 0),
+            p_type: String((payload && payload.p_type) || 'surowiec'),
+            linia: String('{{ dostawa.linia or "PSD" }}').toUpperCase(),
+        });
+        window.open(`${labelPreviewBaseUrl}?${params.toString()}`, '_blank', 'noopener');
+    }
+
+    async function reprintRowLabel(nrPalety, productName, batch, dateProd, dateExp, qty, pType) {
+        const printerSelect = document.getElementById('global_printer_select');
+        const printerId = printerSelect ? printerSelect.value : '';
+        if (!printerId) {
+            showReportToast('Wybierz drukarkę w górnym pasku przed wydrukiem.', 'warning');
+            if (printerSelect) printerSelect.focus();
+            return;
         }
 
-        async function reprintRowLabel(nrPalety, productName, batch, dateProd, dateExp, qty, pType) {
-            const printerSelect = document.getElementById('global_printer_select');
-            const printerId = printerSelect ? printerSelect.value : '';
-            if (!printerId) {
-                showReportToast('Wybierz drukarkę w górnym pasku przed wydrukiem.', 'warning');
-                if (printerSelect) printerSelect.focus();
-                return;
-            }
+        if (printerId === pdfPreviewPrinterId) {
+            openLabelPreview({
+                nr_palety: nrPalety,
+                product_name: productName,
+                nr_partii: batch || '---',
+                data_produkcji: dateProd || '---',
+                data_przydatnosci: dateExp || '---',
+                qty: qty,
+                p_type: pType || 'surowiec',
+            });
+            showReportToast('Otwarto podgląd etykiety.', 'info');
+            return;
+        }
 
-            if (printerId === pdfPreviewPrinterId) {
-                openLabelPreview({
+        const btn = event.currentTarget;
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="material-icons" style="font-size: 14px;">hourglass_empty</span>';
+
+        try {
+            const resp = await fetch(reprintEndpointUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
                     nr_palety: nrPalety,
+                    printer_id: printerId,
                     product_name: productName,
                     nr_partii: batch || '---',
                     data_produkcji: dateProd || '---',
                     data_przydatnosci: dateExp || '---',
                     qty: qty,
-                    p_type: pType || 'surowiec',
-                });
-                showReportToast('Otwarto podgląd etykiety.', 'info');
-                return;
-            }
-
-            const btn = event.currentTarget;
-            const oldHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="material-icons" style="font-size: 14px;">hourglass_empty</span>';
-
-            try {
-                const resp = await fetch(reprintEndpointUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        nr_palety: nrPalety,
-                        printer_id: printerId,
-                        product_name: productName,
-                        nr_partii: batch || '---',
-                        data_produkcji: dateProd || '---',
-                        data_przydatnosci: dateExp || '---',
-                        qty: qty,
-                        p_type: pType
-                    })
-                });
-
-                const data = await resp.json();
-                if (resp.ok && data.success) {
-                    showReportToast(data.message || 'Etykiety wysłane do drukarki.', 'success');
-                } else {
-                    showReportToast('Błąd: ' + (data.error || 'Nieznany błąd'), 'danger');
-                }
-            } catch (e) {
-                showReportToast('Błąd komunikacji z serwerem.', 'danger');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = oldHtml;
-            }
-        }
-
-        async function printAllReportLabels() {
-            const validRows = (reportRows || []).filter(r => r && r.nr_palety && r.nr_palety !== '-' && !r.rejected);
-            if (validRows.length === 0) {
-                showReportToast('Brak pozycji do wydruku w tym raporcie.', 'warning');
-                return;
-            }
-
-            const printerSelect = document.getElementById('global_printer_select');
-            const printerId = printerSelect ? printerSelect.value : '';
-            if (!printerId) {
-                showReportToast('Wybierz drukarkę przed rozpoczęciem drukowania.', 'warning');
-                if (printerSelect) printerSelect.focus();
-                return;
-            }
-
-            const btn = document.getElementById('bulkReprintBtn');
-            const oldHtml = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="material-icons" style="font-size: 16px;">hourglass_empty</span> Drukowanie...';
-            }
-
-            const wantsPdfPreview = printerId === pdfPreviewPrinterId;
-            const validItems = validRows.map(row => ({
-                nr_palety: row.nr_palety,
-                product_name: row.product_name || 'Brak nazwy',
-                nr_partii: row.nr_partii || '---',
-                data_produkcji: row.data_produkcji || '---',
-                data_przydatnosci: row.data_przydatnosci || '---',
-                qty: Number(row.qty || 0),
-                p_type: row.unit === 'szt' ? 'packaging' : 'surowiec',
-            }));
-
-            if (wantsPdfPreview) {
-                validItems.forEach(payload => openLabelPreview(payload));
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = oldHtml;
-                }
-                showReportToast(`Otwarto podgląd dla ${validItems.length} etykiet.`, 'info');
-                return;
-            }
-
-            try {
-                const resp = await fetch(reprintEndpointUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        dostawa_id: {{ dostawa.id | tojson }},
-                    linia: {{ (dostawa.linia or '') | tojson }},
-        printer_id: printerId,
-            copies: 2,
-                items: validItems
+                    p_type: pType
                 })
             });
 
-        const data = await resp.json();
-        if (resp.ok && data.success) {
-            showReportToast(data.message || `Wysłano ${validItems.length * 2} etykiet do drukarki.`, 'success');
-        } else {
-            showReportToast('Błąd: ' + (data.error || 'Nieznany błąd'), 'danger');
+            const data = await resp.json();
+            if (resp.ok && data.success) {
+                showReportToast(data.message || 'Etykiety wysłane do drukarki.', 'success');
+            } else {
+                showReportToast('Błąd: ' + (data.error || 'Nieznany błąd'), 'danger');
+            }
+        } catch (e) {
+            showReportToast('Błąd komunikacji z serwerem.', 'danger');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
         }
+    }
+
+    async function printAllReportLabels() {
+        const validRows = (reportRows || []).filter(r => r && r.nr_palety && r.nr_palety !== '-' && !r.rejected);
+        if (validRows.length === 0) {
+            showReportToast('Brak pozycji do wydruku w tym raporcie.', 'warning');
+            return;
+        }
+
+        const printerSelect = document.getElementById('global_printer_select');
+        const printerId = printerSelect ? printerSelect.value : '';
+        if (!printerId) {
+            showReportToast('Wybierz drukarkę przed rozpoczęciem drukowania.', 'warning');
+            if (printerSelect) printerSelect.focus();
+            return;
+        }
+
+        const btn = document.getElementById('bulkReprintBtn');
+        const oldHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="material-icons" style="font-size: 16px;">hourglass_empty</span> Drukowanie...';
+        }
+
+        const wantsPdfPreview = printerId === pdfPreviewPrinterId;
+        const validItems = validRows.map(row => ({
+            nr_palety: row.nr_palety,
+            product_name: row.product_name || 'Brak nazwy',
+            nr_partii: row.nr_partii || '---',
+            data_produkcji: row.data_produkcji || '---',
+            data_przydatnosci: row.data_przydatnosci || '---',
+            qty: Number(row.qty || 0),
+            p_type: row.unit === 'szt' ? 'packaging' : 'surowiec',
+        }));
+
+        if (wantsPdfPreview) {
+            validItems.forEach(payload => openLabelPreview(payload));
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = oldHtml;
+            }
+            showReportToast(`Otwarto podgląd dla ${validItems.length} etykiet.`, 'info');
+            return;
+        }
+
+        try {
+            const resp = await fetch(reprintEndpointUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    dostawa_id: {{ dostawa.id | tojson }},
+                    linia: {{ (dostawa.linia or '') | tojson }},
+                    printer_id: printerId,
+                    copies: 2,
+                    items: validItems
+                })
+            });
+
+            const data = await resp.json();
+            if (resp.ok && data.success) {
+                showReportToast(data.message || `Wysłano ${validItems.length * 2} etykiet do drukarki.`, 'success');
+            } else {
+                showReportToast('Błąd: ' + (data.error || 'Nieznany błąd'), 'danger');
+            }
         } catch (e) {
             showReportToast('Błąd komunikacji z serwerem.', 'danger');
         } finally {
@@ -1031,14 +957,10 @@
         }
     }
     </script>
-    <script type="application/json"
-        id="movement-print-audit">{{ [{'kind':'delivery','id':dostawa.id|string}]|tojson }}</script>
+    <script type="application/json" id="movement-print-audit">{{ [{'kind':'delivery','id':dostawa.id|string}]|tojson }}</script>
     <script src="{{ url_for('static',filename='js/movement-print-audit.js',v=static_version) }}"></script>
     {% if session.get('rola','')|lower == 'masteradmin' %}
-    <p class="footer-actions"><a
-            href="{{ url_for('magazyn_dostawy.movement_print_history',q=dostawa.order_ref or dostawa.id) }}">Historia
-            kliknięć Drukuj</a></p>
+    <p class="footer-actions"><a href="{{ url_for('magazyn_dostawy.movement_print_history',q=dostawa.order_ref or dostawa.id) }}">Historia kliknięć Drukuj</a></p>
     {% endif %}
 </body>
-
 </html>
