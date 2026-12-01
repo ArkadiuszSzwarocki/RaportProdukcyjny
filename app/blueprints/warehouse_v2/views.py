@@ -181,6 +181,15 @@ def raport_palet():
            query += ' ORDER BY w.data_planu DESC, w.id DESC'
        cursor.execute(query, tuple(params))
        plans = cursor.fetchall()
+       from app.services.warehouse_reports.pallet_report_foil_loss_queries import (
+           PalletReportFoilLossQueries,
+       )
+       from app.decorators import _normalize_role
+       foil_loss_overrides = PalletReportFoilLossQueries.get_overrides_map(
+           cursor, 'PSD', [p['work_id'] for p in plans]
+       )
+       for report_plan in plans:
+           report_plan['foil_loss_override'] = foil_loss_overrides.get(report_plan['work_id'])
        if plan_id and plans:
            data_planu = str(plans[0]['data_planu'])
        else:
@@ -310,7 +319,16 @@ def raport_palet():
                 'total_bigbag_kg': total_bigbag_kg,
                 'input_summary': ', '.join([f"{inp['label']} ({inp['waga']:.1f}kg)" for inp in all_inputs])
             })
-       return render_template('warehouse_v2/raport_palet.html', report_data=report_data, data_planu=data_planu, single_view=bool(plan_id), is_ajax=is_ajax, print_date=datetime.now().strftime('%d.%m.%Y %H:%M'))
+       is_masteradmin = _normalize_role(session.get('rola')) == 'masteradmin'
+       return render_template(
+           'warehouse_v2/raport_palet.html',
+           report_data=report_data,
+           data_planu=data_planu,
+           single_view=bool(plan_id),
+           is_ajax=is_ajax,
+           is_masteradmin=is_masteradmin,
+           print_date=datetime.now().strftime('%d.%m.%Y %H:%M'),
+       )
     except Exception as e:
        current_app.logger.error(f'Error generating raport_palet: {e}')
        return jsonify({'success': False, 'error': str(e)}) if is_ajax else render_template('warehouse_v2/raport_palet.html', report_data=[], data_planu='', error=str(e))

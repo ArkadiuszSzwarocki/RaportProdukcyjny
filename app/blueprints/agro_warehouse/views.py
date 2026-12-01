@@ -153,9 +153,16 @@ def raport_palet():
         cursor.execute(query, tuple(params))
         plans = cursor.fetchall()
         from app.services.zasyp_excel_service import ZasypExcelService
-        excel_totals = ZasypExcelService.for_work_orders(conn, [p['work_id'] for p in plans])
+        from app.services.warehouse_reports.pallet_report_foil_loss_queries import (
+            PalletReportFoilLossQueries,
+        )
+        from app.decorators import _normalize_role
+        work_ids = [p['work_id'] for p in plans]
+        excel_totals = ZasypExcelService.for_work_orders(conn, work_ids)
+        foil_loss_overrides = PalletReportFoilLossQueries.get_overrides_map(cursor, 'AGRO', work_ids)
         for report_plan in plans:
             report_plan['zasyp_excel_kg'] = excel_totals.get(report_plan['work_id'])
+            report_plan['foil_loss_override'] = foil_loss_overrides.get(report_plan['work_id'])
         if plan_id and plans:
             data_planu = str(plans[0]['data_planu'])
         else:
@@ -275,7 +282,16 @@ def raport_palet():
             })
         if not plan_id:
             return render_template('agro_warehouse/raport_palet_select.html', plans=plans, data_od=data_od, data_do=data_do, is_ajax=is_ajax)
-        return render_template('agro_warehouse/raport_palet.html', report_data=report_data, data_planu=data_planu, single_view=bool(plan_id), is_ajax=is_ajax, print_date=datetime.now().strftime('%d.%m.%Y %H:%M'))
+        is_masteradmin = _normalize_role(session.get('rola')) == 'masteradmin'
+        return render_template(
+            'agro_warehouse/raport_palet.html',
+            report_data=report_data,
+            data_planu=data_planu,
+            single_view=bool(plan_id),
+            is_ajax=is_ajax,
+            is_masteradmin=is_masteradmin,
+            print_date=datetime.now().strftime('%d.%m.%Y %H:%M'),
+        )
     except Exception as e:
         current_app.logger.error(f'Error generating raport_palet: {e}')
         return (f'Błąd generowania raportu: {str(e)}', 500)

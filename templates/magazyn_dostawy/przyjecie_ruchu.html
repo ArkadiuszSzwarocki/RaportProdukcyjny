@@ -222,6 +222,10 @@
                             przyjęto: {{ item.unaccepted_quantity }}.
                             <a href="/magazyn-dostawy/przyjecie-ruchu/{{ item.return_document_id }}?linia=ALL">Zwrot
                                 różnicy</a> · {{ item.quantity_reason }}</span>
+                        {% elif item.production_consumed_difference %}
+                        <span>Deklarowano: {{ item.original_quantity }} · Przyjęto: {{ item.accepted_quantity }} ·
+                            Zużyto na stacji {{ item.production_station or item.sourceSpot }}: {{ item.unaccepted_quantity }}
+                            ({{ item.quantity_reason }})</span>
                         {% endif %}
                         {% if item.accepted_by %}| Magazynier: <strong>{{ item.accepted_by }}</strong>{% endif %}
                     </div>

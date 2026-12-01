@@ -52,6 +52,16 @@ class PalletReportController:
 
             cursor.execute(query, tuple(params))
             plans = cursor.fetchall() or []
+            from flask import session
+            from app.decorators import _normalize_role
+            from app.services.warehouse_reports.pallet_report_foil_loss_queries import (
+                PalletReportFoilLossQueries,
+            )
+            foil_loss_overrides = PalletReportFoilLossQueries.get_overrides_map(
+                cursor, 'PSD', [p['work_id'] for p in plans]
+            )
+            for report_plan in plans:
+                report_plan['foil_loss_override'] = foil_loss_overrides.get(report_plan['work_id'])
 
             if plan_id and plans:
                 data_planu = str(plans[0]['data_planu'])
@@ -211,6 +221,7 @@ class PalletReportController:
                 data_planu=data_planu,
                 single_view=bool(plan_id),
                 is_ajax=is_ajax,
+                is_masteradmin=(_normalize_role(session.get('rola')) == 'masteradmin'),
                 print_date=datetime.now().strftime('%d.%m.%Y %H:%M')
             )
         except Exception as e:
