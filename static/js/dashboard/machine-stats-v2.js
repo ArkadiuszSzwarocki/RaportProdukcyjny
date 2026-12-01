@@ -264,16 +264,29 @@
                     // Disable buttons in modal while loading
                     const saveBtn = document.getElementById('oproznianie-zapisz-btn');
                     const cancelBtn = document.getElementById('oproznianie-anuluj-btn');
+                    const resetButtons = () => {
+                        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = 'Zapisz paletę'; }
+                        if (cancelBtn) cancelBtn.disabled = false;
+                    };
                     if (saveBtn) { saveBtn.disabled = true; saveBtn.innerText = 'Dodawanie...'; }
                     if (cancelBtn) cancelBtn.disabled = true;
-                    
+
                     fetch(actionUrl, {
                         method: 'POST',
                         body: formData,
-                        credentials: 'same-origin'
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     })
-                    .then(response => {
-                        if (response.ok) {
+                    .then(async response => {
+                        const contentType = response.headers.get('content-type') || '';
+                        let payload = null;
+                        if (contentType.includes('application/json')) {
+                            try { payload = await response.json(); } catch (_) { payload = null; }
+                        }
+
+                        if (response.ok && (!payload || payload.success !== false)) {
+                            resetButtons();
+                            modal.style.display = 'none';
                             alert(`Paleta o wadze ${waga} kg została pomyślnie dodana z opróżnienia.`);
                             if (typeof window.performPartialReload === 'function') {
                                 window.performPartialReload({ force: true, preserveScroll: true, source: 'oproznianie-paleta' });
@@ -283,20 +296,18 @@
                                 window.location.reload();
                             }
                         } else {
-                            response.text().then(text => {
-                                alert(`Błąd serwera podczas dodawania palety: ${response.status}\nTreść: ${text.substring(0, 150)}`);
-                                if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = 'Zapisz paletę'; }
-                                if (cancelBtn) cancelBtn.disabled = false;
-                            });
+                            const errMsg = (payload && payload.message)
+                                ? payload.message
+                                : (await response.text()).substring(0, 150);
+                            alert(`Błąd serwera podczas dodawania palety: ${response.status}\nTreść: ${errMsg}`);
+                            resetButtons();
                         }
                     })
                     .catch(err => {
                         alert(`Błąd sieci podczas dodawania palety: ${err}`);
-                        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerText = 'Zapisz paletę'; }
-                        if (cancelBtn) cancelBtn.disabled = false;
+                        resetButtons();
                     });
-                    
-                    // Don't close modal yet, wait for reload or error
+
                     return;
                 } else {
                     alert(`Opróżniono: ${waga} kg. Nie znaleziono aktywnego zlecenia na stronie. Utwórz paletę ręcznie.`);
@@ -315,6 +326,16 @@
             `;
         }
         
+        const saveBtn = document.getElementById('oproznianie-zapisz-btn');
+        const cancelBtn = document.getElementById('oproznianie-anuluj-btn');
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerText = 'Zapisz paletę';
+        }
+        if (cancelBtn) {
+            cancelBtn.disabled = false;
+        }
+
         const inp = document.getElementById('oproznianie-waga-input');
         if (inp) {
             inp.value = '';
