@@ -46,6 +46,11 @@ function loadRack(prefix, slotToOpen = null) {
 
 
 function inventoryRackDimensions(prefix) {
+    const configured = (window.INVENTORY_CONFIG && window.INVENTORY_CONFIG.rackDimensions) || {};
+    const entry = configured[prefix];
+    if (Array.isArray(entry) && entry.length === 2 && Number(entry[0]) >= 1 && Number(entry[1]) >= 1) {
+        return [Number(entry[0]), Number(entry[1])];
+    }
     return ({R04: [6, 3], R05: [4, 4], R06: [5, 5], R07: [11, 4], R09: [4, 6]})[prefix] || [10, 3];
 }
 

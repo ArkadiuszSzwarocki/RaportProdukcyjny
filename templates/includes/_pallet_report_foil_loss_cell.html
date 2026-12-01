@@ -1,14 +1,21 @@
 {% set loss_override = item.plan.foil_loss_override if item.plan is mapping else none %}
-{% set displayed_strata = loss_override.strata_szt if loss_override is not none else strata %}
-<div data-foil-loss-box data-linia="{{ report_line }}" data-plan-id="{{ item.plan.work_id }}" data-auto-value="{{ strata }}">
+{% set has_override = loss_override is not none and loss_override.get('has_override') and loss_override.get('strata_szt') is not none %}
+{% set displayed_strata = loss_override.strata_szt if has_override else strata %}
+{% set loss_notes = loss_override.get('notes', []) if loss_override is mapping else [] %}
+<div data-foil-loss-box data-linia="{{ report_line }}" data-plan-id="{{ item.plan.work_id }}" data-auto-value="{{ strata }}" data-can-manage="{{ '1' if is_masteradmin else '0' }}">
     <span class="foil-loss-label">Różnica / Strata (odpad):</span><br>
     <span class="foil-loss-display-row">
+        <s class="foil-loss-original" data-foil-loss-original {% if not has_override %}hidden{% endif %}>{{ strata }} szt.</s>
         <strong class="foil-loss-value" data-foil-loss-value>{{ displayed_strata }} szt.</strong>
-        <span class="foil-loss-badge no-print" data-foil-loss-badge {% if loss_override is none %}hidden{% endif %}>korekta</span>
+        <span class="foil-loss-badge no-print" data-foil-loss-badge {% if not has_override %}hidden{% endif %}>korekta</span>
         {% if is_masteradmin %}
         <button type="button" class="foil-loss-edit-btn no-print" data-foil-loss-action="open">Edytuj</button>
         {% endif %}
     </span>
+    <div class="foil-loss-audit" data-foil-loss-audit {% if not has_override %}hidden{% endif %}>
+        Korekta: <strong data-foil-loss-author>{{ loss_override.updated_by_name if has_override else '' }}</strong>
+        · <span data-foil-loss-time>{{ loss_override.updated_at if has_override else '' }}</span>
+    </div>
     {% if is_masteradmin %}
     <div class="foil-loss-editor no-print" data-foil-loss-editor hidden>
         <input type="number" step="1" class="foil-loss-input" data-foil-loss-input value="{{ displayed_strata }}" aria-label="Strata folii (szt.)">
@@ -18,4 +25,27 @@
     </div>
     <div class="foil-loss-status no-print" data-foil-loss-status></div>
     {% endif %}
+
+    <div class="foil-loss-notes-box{% if not loss_notes %} foil-loss-notes-box--empty{% endif %}" data-foil-loss-notes-box {% if not is_masteradmin and not loss_notes %}hidden{% endif %}>
+        <div class="foil-loss-notes-title">Opisy / uwagi do straty:</div>
+        <ul class="foil-loss-notes-list" data-foil-loss-notes-list>
+            {% for note in loss_notes %}
+            <li class="foil-loss-note-item" data-note-id="{{ note.id }}">
+                <div class="foil-loss-note-body">
+                    <span class="foil-loss-note-text">{{ note.opis }}</span>
+                    <span class="foil-loss-note-meta">{{ note.created_by_name }} · {{ note.created_at }}</span>
+                </div>
+                {% if is_masteradmin %}
+                <button type="button" class="foil-loss-note-del-btn no-print" data-foil-loss-action="delete-note" data-note-id="{{ note.id }}" title="Usuń wpis">&times;</button>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% if is_masteradmin %}
+        <div class="foil-loss-note-form no-print">
+            <input type="text" class="foil-loss-note-input" data-foil-loss-note-input maxlength="500" placeholder="Dodaj opis (np. przyczyna straty)..." aria-label="Opis korekty straty folii">
+            <button type="button" class="foil-loss-note-add-btn" data-foil-loss-action="add-note">+ Dodaj</button>
+        </div>
+        {% endif %}
+    </div>
 </div>

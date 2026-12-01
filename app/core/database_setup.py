@@ -797,8 +797,22 @@ def _create_tables(cursor):
             plan_id INT NOT NULL,
             strata_szt INT NOT NULL,
             updated_by VARCHAR(100) NOT NULL,
+            updated_by_name VARCHAR(150) NULL,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uq_raport_strata_linia_plan (linia, plan_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS raport_palet_strata_folii_opisy (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            linia VARCHAR(16) NOT NULL,
+            plan_id INT NOT NULL,
+            opis TEXT NOT NULL,
+            created_by VARCHAR(100) NOT NULL,
+            created_by_name VARCHAR(150) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_raport_strata_opisy_linia_plan (linia, plan_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     """)
 

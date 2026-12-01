@@ -49,18 +49,43 @@ def ustawienia_lokalizacji():
 @login_required
 @roles_required('admin', 'masteradmin', 'zarzad', 'lider')
 def api_add_lokalizacja():
-    data = request.json
-    nazwa = data.get('nazwa', '').strip().upper()
-    opis = data.get('opis', '').strip()
-    
+    data = request.get_json(silent=True) or {}
+    nazwa = str(data.get('nazwa') or '').strip().upper()
+    opis = str(data.get('opis') or '').strip()
+    kolumny = data.get('kolumny')
+    poziomy = data.get('poziomy')
+
     if not nazwa:
         return jsonify({'success': False, 'error': 'Nazwa lokalizacji jest wymagana.'}), 400
-        
+
     try:
-        success, message = SettingsRepository.add_allowed_location(nazwa, opis)
+        success, message = SettingsRepository.add_allowed_location(nazwa, opis, kolumny=kolumny, poziomy=poziomy)
         if success:
             return jsonify({'success': True, 'message': message})
         return jsonify({'success': False, 'error': message}), 400
+    except ValueError as ve:
+        return jsonify({'success': False, 'error': str(ve)}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@magazyn_dostawy_bp.route('/api/ustawienia_lokalizacji/<int:loc_id>', methods=['PUT'])
+@login_required
+@roles_required('admin', 'masteradmin', 'zarzad', 'lider')
+def api_update_lokalizacja(loc_id):
+    data = request.get_json(silent=True) or {}
+    opis = data.get('opis')
+    kolumny = data.get('kolumny')
+    poziomy = data.get('poziomy')
+    try:
+        success, message = SettingsRepository.update_allowed_location(
+            loc_id, opis=opis, kolumny=kolumny, poziomy=poziomy
+        )
+        if success:
+            return jsonify({'success': True, 'message': message})
+        return jsonify({'success': False, 'error': message}), 404
+    except ValueError as ve:
+        return jsonify({'success': False, 'error': str(ve)}), 400
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 

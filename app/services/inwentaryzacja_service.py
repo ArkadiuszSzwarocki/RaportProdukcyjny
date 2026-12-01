@@ -83,7 +83,29 @@ class InwentaryzacjaService:
                 )
             found_row = cursor.fetchone()
 
-            # 2. Opakowania
+            # 2. Opakowania (w tym podrolki ROL... -> zawsze rozwiązuj do palety matki)
+            scanned_subroll = None
+            if not found_row and clean_code.startswith('ROL'):
+                try:
+                    from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
+                    sub_row = PackagingSubrollRepository.find_by_roll_code(cursor, clean_code)
+                    if sub_row and str(sub_row.get('status') or '').upper() == 'NA_PALECIE':
+                        cursor.execute(
+                            "SELECT id, nr_palety, nazwa, nr_partii, stan_magazynowy as waga, lokalizacja, 'Opakowanie' as typ, linia, 'szt' as jednostka, data_produkcji, data_przydatnosci, typ_opakowania FROM magazyn_opakowania WHERE id = %s LIMIT 1",
+                            (int(sub_row['parent_opakowanie_id']),),
+                        )
+                        found_row = cursor.fetchone()
+                        if found_row:
+                            scanned_subroll = {
+                                'id': int(sub_row['id']),
+                                'kod_rolki': str(sub_row['kod_rolki']).strip().upper(),
+                                'nr_rolki': int(sub_row.get('nr_rolki') or 1),
+                                'ilosc_szt': int(sub_row.get('ilosc_szt') or 0),
+                                'waga_kg': float(sub_row['waga_kg']) if sub_row.get('waga_kg') is not None else None,
+                            }
+                except Exception:
+                    pass
+
             if not found_row:
                 if extracted_id is not None:
                     cursor.execute(
@@ -96,6 +118,31 @@ class InwentaryzacjaService:
                         (raw_code, clean_code)
                     )
                 found_row = cursor.fetchone()
+
+            # Dołącz aktywne podrolki do palety matki opakowań
+            if found_row and (found_row.get('typ') or '').lower() == 'opakowanie':
+                try:
+                    from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
+                    raw_subs = PackagingSubrollRepository.list_active_by_parent(cursor, int(found_row['id']))
+                    if raw_subs:
+                        subrolls_list = [
+                            {
+                                'id': int(r['id']),
+                                'kod_rolki': str(r['kod_rolki']).strip().upper(),
+                                'nr_rolki': int(r.get('nr_rolki') or 1),
+                                'ilosc_szt': int(r.get('ilosc_szt') or 0),
+                                'waga_kg': float(r['waga_kg']) if r.get('waga_kg') is not None else None,
+                            }
+                            for r in raw_subs
+                        ]
+                        assigned_sum = sum(s['ilosc_szt'] for s in subrolls_list)
+                        total_stock = int(round(float(found_row.get('waga') or 0)))
+                        found_row['subrolls'] = subrolls_list
+                        found_row['unassigned_szt'] = max(0, total_stock - assigned_sum)
+                        if scanned_subroll:
+                            found_row['scanned_subroll'] = scanned_subroll
+                except Exception:
+                    pass
 
             # 3. Dodatki
             if not found_row:
@@ -1029,17 +1076,62 @@ class InwentaryzacjaService:
                         e['paleta_id'] = existing_p['id']
 
                 if e['paleta_id']:
-                    # UPDATE EXISTING
+                    # Verify whether pallet still exists and where it currently sits
+                    cursor.execute(f"SELECT id, lokalizacja FROM {table} WHERE id = %s LIMIT 1", (e['paleta_id'],))
+                    current_row = cursor.fetchone()
+
                     if e['waga_faktyczna'] <= 0:
-                        # ARCHIVING
-                        cursor.execute("""
-                            INSERT INTO magazyn_archiwum (original_id, nr_palety, nazwa, typ_palety, linia, nr_partii, waga_ostatnia, lokalizacja_ostatnia, user_login, komentarz)
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        """, (e['paleta_id'], e['nr_palety'], e['nazwa'], e['typ_palety'], linia_e, e['nr_partii'], e['waga_systemowa'], e['lokalizacja'], user_login, "Zaktualizowano do 0 podczas inwentaryzacji"))
-                        
-                        cursor.execute(f"DELETE FROM {table} WHERE id = %s", (e['paleta_id'],))
-                    else:
-                        # Update stock and metadata
+                        # Guard A: Do NOT delete a pallet that was already relocated/confirmed in another location
+                        entry_loc_norm = str(e.get('lokalizacja') or '').strip().upper()
+                        current_loc_norm = str((current_row or {}).get('lokalizacja') or '').strip().upper()
+                        found_elsewhere = False
+                        if current_row and entry_loc_norm and current_loc_norm and current_loc_norm != entry_loc_norm:
+                            found_elsewhere = True
+                        if not found_elsewhere and e.get('nr_palety'):
+                            clean_sscc_chk = str(e['nr_palety']).replace('(00)', '').replace(']C1', '').strip().upper()
+                            cursor.execute(
+                                """
+                                SELECT w.lokalizacja
+                                FROM magazyn_inwentaryzacja_wpisy w
+                                JOIN magazyn_inwentaryzacja_sesje s ON s.id = w.sesja_id
+                                WHERE w.sesja_id != %s
+                                  AND UPPER(w.nr_palety) = %s
+                                  AND w.waga_faktyczna > 0
+                                  AND s.status IN ('OPEN', 'CLOSED', 'APPLIED')
+                                  AND w.data_wpisu >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+                                LIMIT 1
+                                """,
+                                (sesja_id, clean_sscc_chk),
+                            )
+                            other_found = cursor.fetchone()
+                            if other_found and str(other_found.get('lokalizacja') or '').strip().upper() != entry_loc_norm:
+                                found_elsewhere = True
+
+                        if current_row and not found_elsewhere:
+                            # Move missing pallet to virtual quarantine buffer INW_BRAKI instead of hard-deleting,
+                            # so parallel inventory sessions or late scans can recover it without data loss.
+                            cursor.execute(
+                                f"UPDATE {table} SET lokalizacja = 'INW_BRAKI' WHERE id = %s",
+                                (e['paleta_id'],),
+                            )
+                            MovementRecorder.record_movement(
+                                e['paleta_id'],
+                                linia_e,
+                                e['typ_palety'],
+                                'INWENTARYZACJA_BRAK',
+                                e['lokalizacja'],
+                                'INW_BRAKI',
+                                f"Sesja #{sesja_id}: nie zeskanowano na {e['lokalizacja']} — przeniesiono do bufora INW_BRAKI",
+                                user_login,
+                                e.get('nr_palety'),
+                                cursor=cursor,
+                                connection=conn,
+                                operation_id=f"inventory:{sesja_id}:entry:{e['id']}:buffer",
+                                quantity_before=e['waga_systemowa'],
+                                quantity_after=e['waga_systemowa'],
+                            )
+                    elif current_row:
+                        # Update existing pallet stock and metadata
                         cursor.execute(f"""
                             UPDATE {table} 
                             SET {col_amount} = %s, lokalizacja = %s, nr_partii = %s, 
@@ -1050,8 +1142,13 @@ class InwentaryzacjaService:
                               InwentaryzacjaService._clean_date(e['data_produkcji']), 
                               InwentaryzacjaService._clean_date(e['data_przydatnosci']), 
                               e['paleta_id']))
-                else:
-                    # INSERT NEW PALLET
+                    else:
+                        # Guard B: Pallet was deleted earlier (e.g. by another session like MP01),
+                        # so re-insert it at this confirmed location instead of silently updating 0 rows.
+                        e['paleta_id'] = None
+
+                if not e['paleta_id']:
+                    # INSERT NEW (OR RESTORED) PALLET
                     if e['waga_faktyczna'] > 0:
                         d_prod = InwentaryzacjaService._clean_date(e['data_produkcji'])
                         d_przyd = InwentaryzacjaService._clean_date(e['data_przydatnosci'])

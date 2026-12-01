@@ -1,114 +1,401 @@
-{% extends "base.html" %}
-
-{% block title %}Magazyn - Ustawienia Lokalizacji{% endblock %}
+{% extends "layout.html" %}
 
 {% block content %}
-<div class="row items-center justify-between mb-24">
-    <h1 class="header-title row items-center gap-12 m-0">
-        <span class="material-icons" style="font-size:32px; color:var(--primary-color);">settings_applications</span>
-        Ustawienia: Dozwolone Lokalizacje ({{ linia }})
-    </h1>
-    <a href="/admin/ustawienia" class="btn btn-outline-primary row items-center gap-8">
-        <span class="material-icons">arrow_back</span> Powrót
-    </a>
-</div>
-
-<div class="card p-24" style="max-width: 800px; margin: 0 auto;">
-    <div class="row items-center justify-between mb-16">
-        <div>
-            <h3 class="m-0 text-gray-800">Słownik Prefiksów Lokalizacji</h3>
-            <p class="text-muted small mt-4">Tylko te lokalizacje (lub zaczynające się od tych znaków) będą honorowane na skanerze.</p>
-        </div>
-    </div>
-
-    <form id="addLocForm" class="row gap-12 items-end mb-24" style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
-        <div style="flex:1;">
-            <label class="form-label small mb-4">Nazwa / Prefiks (np. R08, K051)</label>
-            <input type="text" id="newNazwa" class="form-control" style="text-transform: uppercase;" required>
-        </div>
-        <div style="flex:2;">
-            <label class="form-label small mb-4">Opis (opcjonalnie)</label>
-            <input type="text" id="newOpis" class="form-control" placeholder="np. Nowa hala">
-        </div>
-        <div>
-            <button type="submit" class="btn btn-primary row items-center gap-8">
-                <span class="material-icons">add</span> Dodaj
-            </button>
-        </div>
-    </form>
-
-    <div style="max-height: 60vh; overflow-y: auto;">
-        <table class="table-modern" style="width: 100%;">
-            <thead>
-                <tr>
-                    <th>L.p.</th>
-                    <th>Nazwa / Prefiks</th>
-                    <th>Opis</th>
-                    <th style="width:80px; text-align:right;">Akcja</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for loc in lokalizacje %}
-                <tr>
-                    <td>{{ loop.index }}</td>
-                    <td><strong class="text-primary">{{ loc.nazwa }}</strong></td>
-                    <td class="text-muted">{{ loc.opis }}</td>
-                    <td style="text-align:right;">
-                        <button class="btn btn-icon btn-outline-danger" onclick="deleteLoc({{ loc.id }}, '{{ loc.nazwa }}')" title="Usuń">
-                            <span class="material-icons">delete</span>
-                        </button>
-                    </td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="4" class="text-center text-muted py-24">Brak zdefiniowanych lokalizacji.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
 <style>
-.table-modern { width:100%; border-collapse:collapse; }
-.table-modern th { background:#f1f5f9; padding:12px; text-align:left; font-size:13px; color:#475569; border-bottom:2px solid #cbd5e1; }
-.table-modern td { padding:12px; border-bottom:1px solid #e2e8f0; vertical-align:middle; font-size:14px; }
-.btn-icon { width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:4px; }
-.btn-outline-danger { border:1px solid #fecaca; color:#ef4444; background:transparent; cursor:pointer; }
-.btn-outline-danger:hover { background:#fee2e2; border-color:#fca5a5; }
+    .loc-settings-view { width: 100%; min-width: 0; }
+    .loc-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+        padding: 4px 0 16px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .loc-title { margin: 0; color: #203449; font-size: 24px; line-height: 1.3; }
+    .loc-subtitle { margin: 4px 0 0; color: #64748b; font-size: 13px; }
+    .loc-panel {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 18px 20px;
+        margin-bottom: 20px;
+    }
+    .loc-panel-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+    .loc-panel-header h3 { margin: 0; font-size: 16px; color: #203449; }
+    .loc-panel-header p { margin: 0; font-size: 12px; color: #64748b; }
+    .loc-add-grid {
+        display: grid;
+        grid-template-columns: 160px minmax(180px, 1fr) 110px 110px auto;
+        gap: 12px;
+        align-items: end;
+    }
+    .loc-field label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        margin-bottom: 5px;
+    }
+    .loc-table-wrap { overflow-x: auto; }
+    .loc-code-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-weight: 800;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+    .loc-code-badge--zone {
+        background: #f1f5f9;
+        color: #334155;
+        border-color: #cbd5e1;
+    }
+    .loc-dim-input {
+        width: 72px;
+        text-align: center;
+        font-weight: 700;
+    }
+    .loc-opis-input {
+        width: 100%;
+        min-width: 160px;
+    }
+    .loc-range-meta {
+        display: block;
+        font-size: 11px;
+        color: #64748b;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .loc-total-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+    .loc-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .loc-btn-save {
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: none;
+        background: #16a34a;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .loc-btn-save:hover { background: #15803d; }
+    .loc-btn-del {
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid #fecaca;
+        background: #ffffff;
+        color: #dc2626;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .loc-btn-del:hover { background: #fee2e2; }
+    @media (max-width: 760px) {
+        .loc-add-grid { grid-template-columns: 1fr 1fr; }
+        .loc-add-grid .loc-add-submit { grid-column: 1 / -1; }
+    }
 </style>
 
-<script>
-document.getElementById('addLocForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const nazwa = document.getElementById('newNazwa').value;
-    const opis = document.getElementById('newOpis').value;
-    
-    fetch('{{ url_for("magazyn_dostawy.api_add_lokalizacja") }}', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({nazwa, opis})
-    }).then(r => r.json()).then(d => {
-        if(d.success) {
-            window.location.reload();
-        } else {
-            AppDialog.alert('Błąd: ' + d.error);
-        }
-    }).catch(e => AppDialog.alert('Błąd sieci'));
-});
+{% set racks = lokalizacje | selectattr('is_rack') | list %}
+{% set zones = lokalizacje | rejectattr('is_rack') | list %}
 
-async function deleteLoc(id, nazwa) {
-    if(!(await AppDialog.confirm('Czy na pewno chcesz usunąć lokalizację/prefiks: ' + nazwa + '?'))) return;
-    
-    fetch('{{ url_for("magazyn_dostawy.api_delete_lokalizacja", loc_id=0) }}'.replace('0', id), {
-        method: 'DELETE'
-    }).then(r => r.json()).then(d => {
-        if(d.success) {
-            window.location.reload();
+<div class="section-box">
+    <div class="loc-settings-view">
+        <div class="loc-hero">
+            <div>
+                <h2 class="loc-title">Ustawienia Lokalizacji i Wymiarów Regałów</h2>
+                <p class="loc-subtitle">
+                    Słownik dozwolonych lokalizacji na skanerze oraz konfiguracja siatki regałów (kolumny × poziomy) używana w inwentaryzacji i podpowiedziach.
+                </p>
+            </div>
+            <div>
+                <a href="/admin/ustawienia" class="btn-action" style="text-decoration:none; background:#f1f5f9; color:#334155;">
+                    ← Powrót do ustawień
+                </a>
+            </div>
+        </div>
+
+        <div class="loc-panel">
+            <div class="loc-panel-header">
+                <h3>Dodaj nową lokalizację lub regał</h3>
+                <p>Dla regałów (np. R08, R10) podaj liczbę kolumn (miejsc) i poziomów (rzędów).</p>
+            </div>
+            <form id="addLocForm" class="loc-add-grid">
+                <div class="loc-field">
+                    <label for="newNazwa">Nazwa / Prefiks</label>
+                    <input type="text" id="newNazwa" class="input-unified" style="text-transform:uppercase;" placeholder="np. R08 lub MS02" required>
+                </div>
+                <div class="loc-field">
+                    <label for="newOpis">Opis (opcjonalnie)</label>
+                    <input type="text" id="newOpis" class="input-unified" placeholder="np. Regał surowców">
+                </div>
+                <div class="loc-field">
+                    <label for="newKolumny">Kolumny</label>
+                    <input type="number" id="newKolumny" class="input-unified loc-dim-input" style="width:100%;" min="1" max="99" placeholder="—">
+                </div>
+                <div class="loc-field">
+                    <label for="newPoziomy">Poziomy</label>
+                    <input type="number" id="newPoziomy" class="input-unified loc-dim-input" style="width:100%;" min="1" max="99" placeholder="—">
+                </div>
+                <div class="loc-add-submit">
+                    <button type="submit" id="addLocBtn" class="btn-action" style="background:#2563eb; color:#fff; width:100%;">
+                        + Dodaj
+                    </button>
+                </div>
+            </form>
+            <div id="addLocStatus" style="margin-top:8px; font-size:13px; font-weight:600; color:#dc2626; display:none;"></div>
+        </div>
+
+        <div class="loc-panel">
+            <div class="loc-panel-header">
+                <h3>Regały magazynowe ({{ racks|length }})</h3>
+                <p>Format kodu gniazda: <code>R[nr][kolumna][poziom]</code> — np. <code>R050404</code> = Regał 05, kolumna 04, poziom 04.</p>
+            </div>
+            <div class="loc-table-wrap">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:90px;">Regał</th>
+                            <th style="width:120px;">Kolumny (miejsca)</th>
+                            <th style="width:120px;">Poziomy (rzędy)</th>
+                            <th style="width:180px;">Zakres gniazd</th>
+                            <th>Opis</th>
+                            <th style="width:160px; text-align:right;">Akcje</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for loc in racks %}
+                        {% set c_val = loc.kolumny or 10 %}
+                        {% set r_val = loc.poziomy or 3 %}
+                        <tr data-loc-row data-loc-id="{{ loc.id }}" data-loc-code="{{ loc.nazwa }}">
+                            <td><span class="loc-code-badge">{{ loc.nazwa }}</span></td>
+                            <td>
+                                <input type="number" class="input-unified loc-dim-input" data-field="kolumny" min="1" max="99" value="{{ c_val }}" aria-label="Kolumny {{ loc.nazwa }}">
+                            </td>
+                            <td>
+                                <input type="number" class="input-unified loc-dim-input" data-field="poziomy" min="1" max="99" value="{{ r_val }}" aria-label="Poziomy {{ loc.nazwa }}">
+                            </td>
+                            <td>
+                                <span class="loc-total-pill" data-total-pill>{{ c_val * r_val }} miejsc</span>
+                                <span class="loc-range-meta" data-range-meta>{{ loc.nazwa }}0101–{{ loc.nazwa }}{{ '%02d'|format(c_val) }}{{ '%02d'|format(r_val) }}</span>
+                            </td>
+                            <td>
+                                <input type="text" class="input-unified loc-opis-input" data-field="opis" value="{{ loc.opis or '' }}" placeholder="Opis regału...">
+                            </td>
+                            <td style="text-align:right;">
+                                <div class="loc-actions">
+                                    <button type="button" class="loc-btn-save" onclick="saveLocRow(this)">Zapisz</button>
+                                    <button type="button" class="loc-btn-del" onclick="deleteLoc({{ loc.id }}, {{ loc.nazwa | tojson }})">Usuń</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" style="text-align:center; color:#64748b; padding:18px;">Brak zdefiniowanych regałów.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="loc-panel">
+            <div class="loc-panel-header">
+                <h3>Strefy i lokalizacje bez siatki ({{ zones|length }})</h3>
+                <p>Hale, bufory, rampy i stanowiska honorowane przez skaner.</p>
+            </div>
+            <div class="loc-table-wrap">
+                <table class="modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:160px;">Nazwa / Prefiks</th>
+                            <th>Opis</th>
+                            <th style="width:160px; text-align:right;">Akcje</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for loc in zones %}
+                        <tr data-loc-row data-loc-id="{{ loc.id }}" data-loc-code="{{ loc.nazwa }}">
+                            <td><span class="loc-code-badge loc-code-badge--zone">{{ loc.nazwa }}</span></td>
+                            <td>
+                                <input type="text" class="input-unified loc-opis-input" data-field="opis" value="{{ loc.opis or '' }}" placeholder="Opis lokalizacji...">
+                            </td>
+                            <td style="text-align:right;">
+                                <div class="loc-actions">
+                                    <button type="button" class="loc-btn-save" onclick="saveLocRow(this)">Zapisz</button>
+                                    <button type="button" class="loc-btn-del" onclick="deleteLoc({{ loc.id }}, {{ loc.nazwa | tojson }})">Usuń</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="3" style="text-align:center; color:#64748b; padding:18px;">Brak zdefiniowanych stref.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const addUrl = {{ url_for("magazyn_dostawy.api_add_lokalizacja") | tojson }};
+    const updateUrlTpl = {{ url_for("magazyn_dostawy.api_update_lokalizacja", loc_id=0) | tojson }};
+    const deleteUrlTpl = {{ url_for("magazyn_dostawy.api_delete_lokalizacja", loc_id=0) | tojson }};
+
+    function notify(msg, isErr) {
+        if (typeof showToast === 'function') {
+            showToast(msg, isErr ? 'error' : 'success');
+        } else if (typeof AppDialog !== 'undefined' && AppDialog.alert) {
+            AppDialog.alert(msg);
         } else {
-            AppDialog.alert('Błąd: ' + d.error);
+            alert(msg);
         }
-    }).catch(e => AppDialog.alert('Błąd sieci'));
-}
+    }
+
+    function pad2(n) {
+        return String(Math.max(1, parseInt(n, 10) || 1)).padStart(2, '0');
+    }
+
+    document.addEventListener('input', function (e) {
+        const row = e.target.closest('tr[data-loc-row]');
+        if (!row) return;
+        const cInp = row.querySelector('[data-field="kolumny"]');
+        const rInp = row.querySelector('[data-field="poziomy"]');
+        if (!cInp || !rInp) return;
+        const c = parseInt(cInp.value, 10) || 0;
+        const r = parseInt(rInp.value, 10) || 0;
+        const code = row.getAttribute('data-loc-code') || '';
+        const pill = row.querySelector('[data-total-pill]');
+        const meta = row.querySelector('[data-range-meta]');
+        if (pill) pill.textContent = (c > 0 && r > 0) ? `${c * r} miejsc` : '—';
+        if (meta && c > 0 && r > 0) meta.textContent = `${code}0101–${code}${pad2(c)}${pad2(r)}`;
+    });
+
+    document.getElementById('addLocForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const statusEl = document.getElementById('addLocStatus');
+        const btn = document.getElementById('addLocBtn');
+        const nazwa = document.getElementById('newNazwa').value.trim().toUpperCase();
+        const opis = document.getElementById('newOpis').value.trim();
+        const kolumny = document.getElementById('newKolumny').value.trim();
+        const poziomy = document.getElementById('newPoziomy').value.trim();
+
+        if (statusEl) { statusEl.style.display = 'none'; statusEl.textContent = ''; }
+        if (btn) { btn.disabled = true; btn.textContent = 'Dodawanie...'; }
+
+        fetch(addUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                nazwa: nazwa,
+                opis: opis,
+                kolumny: kolumny === '' ? null : parseInt(kolumny, 10),
+                poziomy: poziomy === '' ? null : parseInt(poziomy, 10)
+            })
+        })
+            .then(async (r) => {
+                let d = {};
+                try { d = await r.json(); } catch (_) {}
+                if (r.ok && d.success) {
+                    window.location.reload();
+                } else {
+                    const errMsg = d.error || d.message || ('Błąd serwera (' + r.status + ')');
+                    if (statusEl) { statusEl.textContent = errMsg; statusEl.style.display = 'block'; }
+                    notify('Błąd: ' + errMsg, true);
+                }
+            })
+            .catch(() => {
+                if (statusEl) { statusEl.textContent = 'Błąd połączenia z serwerem.'; statusEl.style.display = 'block'; }
+                notify('Błąd połączenia z serwerem.', true);
+            })
+            .finally(() => {
+                if (btn) { btn.disabled = false; btn.textContent = '+ Dodaj'; }
+            });
+    });
+
+    window.saveLocRow = function (btn) {
+        const row = btn.closest('tr[data-loc-row]');
+        if (!row) return;
+        const locId = row.getAttribute('data-loc-id');
+        const opisEl = row.querySelector('[data-field="opis"]');
+        const cEl = row.querySelector('[data-field="kolumny"]');
+        const rEl = row.querySelector('[data-field="poziomy"]');
+        const payload = {
+            opis: opisEl ? opisEl.value.trim() : '',
+            kolumny: cEl ? (cEl.value.trim() === '' ? null : parseInt(cEl.value, 10)) : null,
+            poziomy: rEl ? (rEl.value.trim() === '' ? null : parseInt(rEl.value, 10)) : null
+        };
+        const oldText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '...';
+        fetch(updateUrlTpl.replace('/0', '/' + encodeURIComponent(locId)), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success) {
+                    notify(d.message || 'Zapisano.', false);
+                } else {
+                    notify('Błąd: ' + (d.error || 'Nie udało się zapisać.'), true);
+                }
+            })
+            .catch(() => notify('Błąd połączenia z serwerem.', true))
+            .finally(() => {
+                btn.disabled = false;
+                btn.textContent = oldText;
+            });
+    };
+
+    window.deleteLoc = async function (id, nazwa) {
+        const confirmed = (typeof AppDialog !== 'undefined' && AppDialog.confirm)
+            ? await AppDialog.confirm('Czy na pewno chcesz usunąć lokalizację/prefiks: ' + nazwa + '?')
+            : confirm('Czy na pewno chcesz usunąć lokalizację/prefiks: ' + nazwa + '?');
+        if (!confirmed) return;
+
+        fetch(deleteUrlTpl.replace('/0', '/' + encodeURIComponent(id)), {
+            method: 'DELETE'
+        })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success) {
+                    window.location.reload();
+                } else {
+                    notify('Błąd: ' + (d.error || 'Nie udało się usunąć.'), true);
+                }
+            })
+            .catch(() => notify('Błąd połączenia z serwerem.', true));
+    };
+})();
 </script>
 {% endblock %}

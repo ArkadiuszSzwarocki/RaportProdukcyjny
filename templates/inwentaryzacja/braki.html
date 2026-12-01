@@ -1,0 +1,364 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<style>
+    .braki-view { width: 100%; min-width: 0; }
+    .braki-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+        padding: 4px 0 16px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .braki-title { margin: 0; color: #203449; font-size: 24px; }
+    .braki-subtitle { margin: 4px 0 0; color: #64748b; font-size: 13px; }
+    .braki-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+        padding: 12px 16px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-radius: 10px;
+    }
+    .braki-loc-badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 800;
+        font-size: 13px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+    .braki-sscc {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .braki-actions { display: inline-flex; gap: 6px; align-items: center; }
+    .braki-btn-restore {
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid #86efac;
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .braki-btn-restore:hover { background: #d1fae5; }
+    .braki-btn-retro {
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid #bfdbfe;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .braki-btn-retro:hover { background: #dbeafe; }
+    .braki-btn-archive {
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid #fecaca;
+        background: #ffffff;
+        color: #dc2626;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .braki-btn-archive:hover { background: #fee2e2; }
+    .braki-table-wrap { overflow-x: auto; }
+</style>
+
+<div class="section-box">
+    <div class="braki-view">
+        <div class="braki-hero">
+            <div>
+                <h2 class="braki-title">Bufor braków inwentaryzacyjnych (<code>INW_BRAKI</code>)</h2>
+                <p class="braki-subtitle">
+                    Palety niezeskanowane podczas zatwierdzonych sesji inwentaryzacyjnych. Jeśli paleta odnajdzie się na innym regale, skaner lub kolejna sesja automatycznie ją stąd przeniesie.
+                </p>
+            </div>
+            <div>
+                <a href="{{ url_for('inwentaryzacja.index') }}" class="btn-action" style="text-decoration:none; background:#f1f5f9; color:#334155;">
+                    ← Powrót do inwentaryzacji
+                </a>
+            </div>
+        </div>
+
+        <div class="braki-toolbar">
+            <div style="font-size:13px; color:#92400e; font-weight:700;">
+                Palet w buforze do weryfikacji: <strong>{{ items|length }}</strong>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="archiveSelectedBtn" class="btn-action" style="background:#dc2626; color:#fff;" onclick="archiveSelected()" disabled>
+                    Potwierdź archiwizację zaznaczonych (0)
+                </button>
+            </div>
+        </div>
+
+        <div class="braki-table-wrap">
+            <table class="modern-table">
+                <thead>
+                    <tr>
+                        <th style="width:36px;"><input type="checkbox" id="selectAllBraki" onchange="toggleAllBraki(this.checked)"></th>
+                        <th>Typ / Linia</th>
+                        <th>SSCC</th>
+                        <th>Produkt / Partia</th>
+                        <th>Ostatnia waga / ilość</th>
+                        <th>Ostatnia znana lokalizacja</th>
+                        <th>Przeniesiono</th>
+                        <th style="text-align:right;">Akcje</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr data-braki-row
+                        data-id="{{ item.id }}"
+                        data-typ="{{ item.typ_palety }}"
+                        data-linia="{{ item.linia }}"
+                        data-sscc="{{ item.nr_palety }}"
+                        data-last-loc="{{ item.ostatnia_lokalizacja }}">
+                        <td><input type="checkbox" class="braki-check" onchange="refreshBulkArchiveBtn()"></td>
+                        <td>
+                            <strong>{{ item.typ_label }}</strong><br>
+                            <small style="color:#64748b;">{{ item.linia }}</small>
+                        </td>
+                        <td><span class="braki-sscc">{{ item.nr_palety or ('#' ~ item.id) }}</span></td>
+                        <td>
+                            <strong>{{ item.nazwa }}</strong><br>
+                            <small style="color:#64748b;">Partia: {{ item.nr_partii }}</small>
+                        </td>
+                        <td><strong>{{ item.ilosc }} {{ item.jednostka }}</strong></td>
+                        <td>
+                            <span class="braki-loc-badge">{{ item.ostatnia_lokalizacja }}</span>
+                            {% if item.komentarz %}
+                            <br><small style="color:#64748b;">{{ item.komentarz }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <small style="color:#475569;">{{ item.data_przeniesienia or '—' }}</small>
+                            {% if item.operator %}<br><small style="color:#94a3b8;">{{ item.operator }}</small>{% endif %}
+                        </td>
+                        <td style="text-align:right;">
+                            <div class="braki-actions">
+                                <button type="button" class="braki-btn-restore" onclick="restoreSingle(this)">Przywróć</button>
+                                <button type="button" class="braki-btn-retro" onclick="openRetroModal(this)" title="Dopisuje wstecznie do historii zbiornika bez ruszania bieżącego stanu zbiornika">Zużyte wstecznie</button>
+                                <button type="button" class="braki-btn-archive" onclick="archiveSingle(this)">Archiwizuj</button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" style="text-align:center; padding:30px; color:#64748b;">
+                            Brak palet w buforze <code>INW_BRAKI</code> — wszystkie stany są rozliczone.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="retroModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:3000; align-items:center; justify-content:center; padding:12px;">
+    <div style="background:#fff; width:100%; max-width:420px; border-radius:12px; padding:20px; border:1px solid #cbd5e1; box-shadow:0 20px 40px rgba(0,0,0,0.25);">
+        <h3 style="margin:0 0 6px; font-size:17px; color:#203449;">Zużyte na produkcji (wstecznie / bez skanu)</h3>
+        <p id="retroPalletLabel" style="margin:0 0 14px; font-size:12px; color:#64748b;"></p>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
+            <div>
+                <label for="retroTankInput" style="display:block; font-size:11px; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Zbiornik / stanowisko (np. BB01, MZ08)</label>
+                <input type="text" id="retroTankInput" class="input-unified" style="width:100%; text-transform:uppercase;" placeholder="np. BB01">
+            </div>
+            <div>
+                <label for="retroDateInput" style="display:block; font-size:11px; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Data i godzina faktycznego zasypu</label>
+                <input type="datetime-local" id="retroDateInput" class="input-unified" style="width:100%;">
+            </div>
+            <div>
+                <label for="retroPlanInput" style="display:block; font-size:11px; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Nr zlecenia (opcjonalnie)</label>
+                <input type="number" id="retroPlanInput" class="input-unified" style="width:100%;" placeholder="np. 422">
+            </div>
+        </div>
+        <div style="font-size:11px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; margin-bottom:14px;">
+            Nie zmienia bieżącego stanu zbiornika — dopisuje wpis historyczny z wybraną datą (widoczny w Szybkim Traceability) i archiwizuje paletę z bufora <code>INW_BRAKI</code>.
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="btn-action" style="background:#e2e8f0; color:#334155;" onclick="closeRetroModal()">Anuluj</button>
+            <button type="button" id="retroSubmitBtn" class="btn-action" style="background:#2563eb; color:#fff;" onclick="submitRetroConsume()">Zapisz wstecznie</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const archiveUrl = {{ url_for('inwentaryzacja.api_braki_archiwizuj') | tojson }};
+    const restoreUrl = {{ url_for('inwentaryzacja.api_braki_przywroc') | tojson }};
+    const retroUrl = {{ url_for('inwentaryzacja.api_braki_zuzyte_wstecznie') | tojson }};
+    let activeRetroPayload = null;
+
+    function notify(msg, isErr) {
+        if (typeof showToast === 'function') showToast(msg, isErr ? 'error' : 'success');
+        else if (typeof AppDialog !== 'undefined' && AppDialog.alert) AppDialog.alert(msg);
+        else alert(msg);
+    }
+
+    function rowPayload(row) {
+        return {
+            id: parseInt(row.getAttribute('data-id'), 10),
+            typ_palety: row.getAttribute('data-typ'),
+            linia: row.getAttribute('data-linia')
+        };
+    }
+
+    window.refreshBulkArchiveBtn = function () {
+        const checked = document.querySelectorAll('.braki-check:checked').length;
+        const btn = document.getElementById('archiveSelectedBtn');
+        if (btn) {
+            btn.disabled = checked === 0;
+            btn.textContent = `Potwierdź archiwizację zaznaczonych (${checked})`;
+        }
+    };
+
+    window.toggleAllBraki = function (checked) {
+        document.querySelectorAll('.braki-check').forEach((cb) => { cb.checked = checked; });
+        refreshBulkArchiveBtn();
+    };
+
+    async function doArchive(items, label) {
+        const ok = (typeof AppDialog !== 'undefined' && AppDialog.confirm)
+            ? await AppDialog.confirm(`Czy na pewno zarchiwizować ${label}? Palety zostaną przeniesione do archiwum i usunięte z aktywnego magazynu.`)
+            : confirm(`Czy na pewno zarchiwizować ${label}?`);
+        if (!ok) return;
+
+        fetch(archiveUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ items })
+        })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success) {
+                    window.location.reload();
+                } else {
+                    notify(d.message || 'Błąd archiwizacji.', true);
+                }
+            })
+            .catch(() => notify('Błąd połączenia z serwerem.', true));
+    }
+
+    window.archiveSingle = function (btn) {
+        const row = btn.closest('tr[data-braki-row]');
+        if (!row) return;
+        doArchive([rowPayload(row)], `paletę ${row.getAttribute('data-sscc') || ('#' + row.getAttribute('data-id'))}`);
+    };
+
+    window.archiveSelected = function () {
+        const items = [];
+        document.querySelectorAll('.braki-check:checked').forEach((cb) => {
+            const row = cb.closest('tr[data-braki-row]');
+            if (row) items.push(rowPayload(row));
+        });
+        if (!items.length) return;
+        doArchive(items, `zaznaczone palety (${items.length})`);
+    };
+
+    window.restoreSingle = async function (btn) {
+        const row = btn.closest('tr[data-braki-row]');
+        if (!row) return;
+        const lastLoc = row.getAttribute('data-last-loc') || '';
+        const defaultLoc = (lastLoc && lastLoc !== '—') ? lastLoc : '';
+        const targetLoc = (typeof AppDialog !== 'undefined' && AppDialog.prompt)
+            ? await AppDialog.prompt('Podaj lokalizację, na którą przywrócić paletę:', defaultLoc)
+            : prompt('Podaj lokalizację, na którą przywrócić paletę:', defaultLoc);
+        if (!targetLoc || !targetLoc.trim()) return;
+
+        const payload = { ...rowPayload(row), lokalizacja: targetLoc.trim().toUpperCase() };
+        fetch(restoreUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload)
+        })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success) {
+                    window.location.reload();
+                } else {
+                    notify(d.message || 'Błąd przywracania.', true);
+                }
+            })
+            .catch(() => notify('Błąd połączenia z serwerem.', true));
+    };
+
+    window.openRetroModal = function (btn) {
+        const row = btn.closest('tr[data-braki-row]');
+        if (!row) return;
+        activeRetroPayload = rowPayload(row);
+        const sscc = row.getAttribute('data-sscc') || ('#' + activeRetroPayload.id);
+        const lastLoc = row.getAttribute('data-last-loc') || '—';
+        document.getElementById('retroPalletLabel').textContent = `Paleta: ${sscc} (ostatnia lokalizacja: ${lastLoc})`;
+        document.getElementById('retroTankInput').value = '';
+        document.getElementById('retroPlanInput').value = '';
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        document.getElementById('retroDateInput').value =
+            `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        document.getElementById('retroModal').style.display = 'flex';
+        setTimeout(() => document.getElementById('retroTankInput').focus(), 50);
+    };
+
+    window.closeRetroModal = function () {
+        document.getElementById('retroModal').style.display = 'none';
+        activeRetroPayload = null;
+    };
+
+    window.submitRetroConsume = function () {
+        if (!activeRetroPayload) return;
+        const zbiornik = document.getElementById('retroTankInput').value.trim().toUpperCase();
+        const dataZasypu = document.getElementById('retroDateInput').value;
+        const planId = document.getElementById('retroPlanInput').value.trim();
+        if (!zbiornik) {
+            notify('Podaj kod zbiornika (np. BB01).', true);
+            document.getElementById('retroTankInput').focus();
+            return;
+        }
+        const btn = document.getElementById('retroSubmitBtn');
+        btn.disabled = true;
+        fetch(retroUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                ...activeRetroPayload,
+                zbiornik: zbiornik,
+                data_zasypu: dataZasypu,
+                plan_id: planId || null
+            })
+        })
+            .then((r) => r.json())
+            .then((d) => {
+                if (d.success) {
+                    window.location.reload();
+                } else {
+                    notify(d.message || 'Błąd zapisu zużycia wstecznego.', true);
+                }
+            })
+            .catch(() => notify('Błąd połączenia z serwerem.', true))
+            .finally(() => { btn.disabled = false; });
+    };
+})();
+</script>
+{% endblock %}
+

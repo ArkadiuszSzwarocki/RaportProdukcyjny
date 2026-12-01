@@ -38,18 +38,20 @@
     </div>
 
     <div class="subroll-field-group">
-      <label id="scannerTapeRollsLabel" class="subroll-field-label" for="scannerSingleSubrollInput">Waga dodawanej podrolki (kg):</label>
-      <div class="subroll-input-row">
-        <input type="text" inputmode="decimal" id="scannerSingleSubrollInput" class="subroll-num-input" placeholder="kg...">
-        <span id="scannerSingleSubrollPcs" class="subroll-converted-badge">—</span>
+      <div class="subroll-rows-header">
+        <label id="scannerTapeRollsLabel" class="subroll-field-label" style="margin-bottom: 0;">Waga dodawanej podrolki (kg):</label>
+        <button type="button" id="btnAddScannerSubrollRow" class="subroll-add-row-btn" onclick="addScannerSubrollRow(true)" title="Dodaj kolejną rolkę w tym oknie">
+          <span class="material-icons">add</span>
+        </button>
       </div>
+      <div id="scannerSubrollRows" class="subroll-rows-list"></div>
     </div>
 
     <div id="scannerTapeSplitSummary" class="subroll-summary-box"></div>
 
     <label class="subroll-print-check-label">
       <input type="checkbox" id="tapeSplitPrintLabels" class="subroll-print-checkbox" checked>
-      <span>Drukuj etykietę ZPL dla dodawanej podrolki</span>
+      <span>Drukuj etykiety ZPL dla wszystkich dodawanych podrolek</span>
     </label>
 
     <div class="subroll-modal-actions">

@@ -307,19 +307,25 @@ class PalletLabelController:
             from app.services.film_quantity import conversion_weights, tape_weight_fields
             weight_kg = tape_weight_fields(product_name,qty_display,conversion_weights()).get('weight_kg')
         weight_label_zpl = ''
-        qty_font = '100,100'
+        is_finished_product = (typ_label == 'WYRÓB GOTOWY')
+        qty_font = '100,100' if is_finished_product else ('100,90' if is_pkg else '90,85')
         if weight_kg is not None:
-            qty_font = '48,36'
+            qty_font = '48,36' if is_finished_product else '85,75'
             weight_text = format(weight_kg,'.3f').rstrip('0').rstrip('.')
-            weight_label_zpl = f'^FO430,1150^A0N,34,28^FD{weight_text} kg^FS'
+            weight_label_zpl = (
+                f'^FO430,1150^A0N,34,28^FD{weight_text} kg^FS'
+                if is_finished_product
+                else f'^FO430,1085^A0N,72,62^FB340,1,0,R^FD{weight_text} kg^FS'
+            )
 
         qr_details_safe = json.dumps(qr_details, ensure_ascii=False).replace('^', '').replace('~', '')
 
-        partia_line = f"^FO40,900^A0N,45,45^FDNR PARTII: {nr_partii}^FS" if nr_partii and nr_partii != '---' else ""
-        przydatnosc_line = f"^FO40,950^A0N,45,45^FDTERMIN PRZYDATNOŚCI: {data_przydatnosci}^FS" if data_przydatnosci and data_przydatnosci != '---' else ""
-        plomba_line = f"^FO40,1000^A0N,45,45^FDNR PLOMBY: {nr_plomby}^FS" if nr_plomby else ""
+        if is_finished_product:
+            partia_line = f"^FO40,900^A0N,45,45^FDNR PARTII: {nr_partii}^FS" if nr_partii and nr_partii != '---' else ""
+            przydatnosc_line = f"^FO40,950^A0N,45,45^FDTERMIN PRZYDATNOŚCI: {data_przydatnosci}^FS" if data_przydatnosci and data_przydatnosci != '---' else ""
+            plomba_line = f"^FO40,1000^A0N,45,45^FDNR PLOMBY: {nr_plomby}^FS" if nr_plomby else ""
 
-        zpl_string = f"""^XA
+            zpl_string = f"""^XA
 ^CI28
 ^PW812^LL1214
 ^FO20,20^GB772,1174,4^FS
@@ -336,6 +342,31 @@ class PalletLabelController:
 ^FO40,1140^A0N,{qty_font}^FD{qty_display:.2f} {unit_str}^FS
 {weight_label_zpl}
 ^FO583,975^BQN,2,3^FDQA,{qr_details_safe}^FS
+^PQ1
+^XZ"""
+        else:
+            partia_line = f"^FO40,745^A0N,45,45^FDNR PARTII: {nr_partii}^FS" if nr_partii and nr_partii != '---' else ""
+            przydatnosc_line = f"^FO40,865^A0N,45,45^FDTERMIN PRZYDATNOŚCI: {data_przydatnosci}^FS" if data_przydatnosci and data_przydatnosci != '---' else ""
+            plomba_line = f"^FO40,925^A0N,45,45^FDNR PLOMBY: {nr_plomby}^FS" if nr_plomby else ""
+            detail_qr_line = '' if is_pkg else f'^FO583,975^BQN,2,3^FDQA,{qr_details_safe}^FS'
+            qty_label_y = 995 if is_pkg else 1010
+            qty_value_y = 1075 if is_pkg else 1085
+
+            zpl_string = f"""^XA
+^CI28
+^PW812^LL1214
+^FO20,20^GB772,1174,4^FS
+^FO40,45^A0N,65,65^FB732,2,0,C^FD{product_name}^FS
+^FO180,195^BQN,2,18^FDQA,{nr_palety}^FS
+^FO40,665^A0N,55,55^FB732,1,0,C^FD{nr_palety}^FS
+{partia_line}
+^FO40,805^A0N,45,45^FDPRODUKCJA: {data_produkcji}^FS
+{przydatnosc_line}
+{plomba_line}
+^FO40,{qty_label_y}^A0N,60,60^FD{qty_header}^FS
+^FO40,{qty_value_y}^A0N,{qty_font}^FD{qty_display:.2f} {unit_str}^FS
+{weight_label_zpl}
+{detail_qr_line}
 ^PQ1
 ^XZ"""
 

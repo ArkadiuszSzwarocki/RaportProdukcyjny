@@ -40,12 +40,71 @@ def index():
     available_locations = _warehouse_inventory_locations(cursor)
     conn.close()
 
+    from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+    try:
+        missing_buffer_count = InventoryMissingBufferService.count_missing_pallets()
+    except Exception:
+        missing_buffer_count = 0
+
     return render_template(
         'inwentaryzacja/index.html',
         active_sessions=active_sessions,
         sessions=sessions,
         available_locations=available_locations,
+        missing_buffer_count=missing_buffer_count,
     )
+
+
+@inwentaryzacja_bp.route('/braki')
+@roles_required('lider', 'admin', 'masteradmin', 'kierownik', 'zarzad')
+def braki_inwentaryzacyjne():
+    from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+    items = InventoryMissingBufferService.list_missing_pallets()
+    return render_template('inwentaryzacja/braki.html', items=items)
+
+
+@inwentaryzacja_bp.route('/api/braki/archiwizuj', methods=['POST'])
+@roles_required('lider', 'admin', 'masteradmin', 'kierownik', 'zarzad')
+def api_braki_archiwizuj():
+    from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+    data = request.get_json(silent=True) or {}
+    items = data.get('items') if isinstance(data.get('items'), list) else []
+    ok, msg, count = InventoryMissingBufferService.archive_pallets(
+        items, session.get('login', 'system')
+    )
+    return jsonify({'success': ok, 'message': msg, 'archived_count': count}), (200 if ok else 400)
+
+
+@inwentaryzacja_bp.route('/api/braki/przywroc', methods=['POST'])
+@roles_required('lider', 'admin', 'masteradmin', 'kierownik', 'zarzad')
+def api_braki_przywroc():
+    from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+    data = request.get_json(silent=True) or {}
+    ok, msg = InventoryMissingBufferService.restore_pallet(
+        paleta_id=int(data.get('id') or 0),
+        typ_palety=str(data.get('typ_palety') or 'surowiec'),
+        linia=str(data.get('linia') or 'PSD'),
+        target_lokalizacja=str(data.get('lokalizacja') or ''),
+        user_login=session.get('login', 'system'),
+    )
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+
+@inwentaryzacja_bp.route('/api/braki/zuzyte-wstecznie', methods=['POST'])
+@roles_required('lider', 'admin', 'masteradmin', 'kierownik', 'zarzad')
+def api_braki_zuzyte_wstecznie():
+    from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+    data = request.get_json(silent=True) or {}
+    ok, msg = InventoryMissingBufferService.consume_retroactively(
+        paleta_id=int(data.get('id') or 0),
+        typ_palety=str(data.get('typ_palety') or 'surowiec'),
+        linia=str(data.get('linia') or 'PSD'),
+        zbiornik=str(data.get('zbiornik') or ''),
+        data_zasypu=str(data.get('data_zasypu') or ''),
+        plan_id=data.get('plan_id'),
+        user_login=session.get('login', 'system'),
+    )
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
 
 @inwentaryzacja_bp.route('/start', methods=['POST'])
 def start():
@@ -72,12 +131,15 @@ def skaner(sesja_id):
     
     target_lokalizacja = sesja.get('lokalizacja') if sesja else 'WSZYSTKO'
     tape_weights = InwentaryzacjaService.get_tape_conversions_map()
+    from app.repositories.settings_repository import SettingsRepository
+    rack_dimensions = SettingsRepository.get_rack_dimensions_map()
     return render_template(
         'inwentaryzacja/skaner.html',
         sesja_id=sesja_id,
         target_lokalizacja=target_lokalizacja,
         printers=printers,
         tape_weights=tape_weights,
+        rack_dimensions=rack_dimensions,
     )
 
 
@@ -398,7 +460,19 @@ def lookup_pallet():
         cursor.execute("SELECT id, nr_palety, nazwa, nr_partii, stan_magazynowy, data_produkcji, data_przydatnosci, typ_opakowania, 'surowiec' as typ_palety, linia, jednostka FROM magazyn_surowce WHERE nr_palety = %s", (code,))
         pallet = cursor.fetchone()
         
-    # 2. Search in opakowania
+    # 2. Search in opakowania (including ROL... subrolls resolved to mother pallet)
+    if not pallet and code.startswith('ROL'):
+        try:
+            from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
+            sub_row = PackagingSubrollRepository.find_by_roll_code(cursor, code)
+            if sub_row and str(sub_row.get('status') or '').upper() == 'NA_PALECIE':
+                cursor.execute(
+                    "SELECT id, nr_palety, nazwa, nr_partii, stan_magazynowy, data_produkcji, data_przydatnosci, typ_opakowania, 'opakowanie' as typ_palety, linia, 'szt' as jednostka FROM magazyn_opakowania WHERE id = %s",
+                    (int(sub_row['parent_opakowanie_id']),),
+                )
+                pallet = cursor.fetchone()
+        except Exception:
+            pass
     if not pallet:
         # Legacy compatibility: accept old OPA-* IDs and normalize them to opakowania.
         if clean_id and code_prefix in ('OPK', 'OPA'):
@@ -512,7 +586,14 @@ def zamknij_sesje():
 def zatwierdz_inwentaryzacje():
     sesja_id = request.json.get('sesja_id')
     success, msg = InwentaryzacjaService.apply_inventory(sesja_id, session.get('login', 'system'))
-    return jsonify({"success": success, "message": msg})
+    missing_count = 0
+    if success:
+        try:
+            from app.services.inventory_missing_buffer_service import InventoryMissingBufferService
+            missing_count = InventoryMissingBufferService.count_missing_pallets()
+        except Exception:
+            missing_count = 0
+    return jsonify({"success": success, "message": msg, "missing_buffer_count": missing_count})
     
 @inwentaryzacja_bp.route('/api/edytuj-sesje', methods=['POST'])
 def edytuj_sesje():

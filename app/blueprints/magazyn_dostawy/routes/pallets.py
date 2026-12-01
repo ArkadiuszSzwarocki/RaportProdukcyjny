@@ -90,7 +90,8 @@ def podglad_etykiety():
     qr_details_json = json.dumps(qr_details, ensure_ascii=False)
     qr_details_safe = qr_details_json.replace('^', '').replace('~', '')
 
-    zpl_string = f"""^XA
+    if typ_label == 'WYRÓB GOTOWY':
+        zpl_string = f"""^XA
 ^CI28
 ^PW812^LL1214
 ^FO20,20^GB772,1174,4^FS
@@ -101,9 +102,25 @@ def podglad_etykiety():
 ^FO40,750^A0N,50,50^FDPARTIA: {nr_partii}^FS
 ^FO40,850^A0N,50,50^FDPRODUKCJA: {data_produkcji}^FS
 ^FO40,950^A0N,50,50^FDTERMIN: {data_przydatnosci}^FS
-^FO40,1000^A0N,70,70^FD{'ILOSC:' if typ_label == 'OPAKOWANIE' else 'WAGA NETTO:'}^FS
+^FO40,1000^A0N,70,70^FDWAGA NETTO:^FS
 ^FO40,1100^A0N,100,100^FD{qty:.2f} {unit_str}^FS
 ^FO583,975^BQN,2,3^FDQA,{qr_details_safe}^FS
+^XZ"""
+    else:
+        detail_qr_line = '' if is_pkg else f'^FO583,975^BQN,2,3^FDQA,{qr_details_safe}^FS'
+        zpl_string = f"""^XA
+^CI28
+^PW812^LL1214
+^FO20,20^GB772,1174,4^FS
+^FO40,45^A0N,65,65^FB732,2,0,C^FD{product_name}^FS
+^FO180,195^BQN,2,18^FDQA,{nr_palety}^FS
+^FO40,665^A0N,55,55^FB732,1,0,C^FD{nr_palety}^FS
+^FO40,745^A0N,45,45^FDPARTIA: {nr_partii}^FS
+^FO40,805^A0N,45,45^FDPRODUKCJA: {data_produkcji}^FS
+^FO40,865^A0N,45,45^FDTERMIN: {data_przydatnosci}^FS
+^FO40,995^A0N,60,60^FD{'ILOSC:' if is_pkg else 'WAGA NETTO:'}^FS
+^FO40,1075^A0N,{'100,90' if is_pkg else '90,85'}^FD{qty:.2f} {unit_str}^FS
+{detail_qr_line}
 ^XZ"""
 
     return render_template(

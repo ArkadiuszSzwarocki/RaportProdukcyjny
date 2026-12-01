@@ -57,8 +57,19 @@ def test_piece_weight_metadata_and_subroll_label_use_same_factor():
     with patch('app.services.film_quantity.conversion_weights',return_value={'biała':Decimal('0.116')}):
         zpl=PrintServer().build_pallet_label_zpl(dict(nazwa='Biała',ilosc=450,jednostka='szt.',typ='OPAKOWANIE',nr_palety='OPK000001795894686493'))
     assert '450 szt.' in zpl and '52.2 kg' in zpl
-    assert '^FO430,1150' in zpl
-    # ROL labels include a suffix in their product name, but retain the configured factor.
+    assert '^FO430,1085^A0N,72,62' in zpl
+    assert '^FO180,195^BQN,2,18' in zpl
+    assert '^FO40,60^A0N,50,50^FDOPAKOWANIE^FS' not in zpl
+    assert '^FO583,975^BQN,2,3' not in zpl
+    # ROL labels strip [ROLKA #1] from title, render top-right R1 black circle badge, and retain the configured factor.
     with patch('app.services.film_quantity.conversion_weights',return_value={'biała':Decimal('0.116')}):
         zpl=PrintServer().build_pallet_label_zpl(dict(nazwa='Biała [ROLKA #1]',ilosc=450,jednostka='szt.',typ='OPAKOWANIE',nr_palety='ROL000179580263369295',**fields))
     assert '450 szt.' in zpl and '52.2 kg' in zpl
+    assert 'ROLKA #1' not in zpl
+    assert '^FO655,35^GC120,60,B^FS' in zpl
+    assert '^FDR1^FS' in zpl
+    # Raw material labels keep the bottom detail QR code, omit top-left title, and use enlarged SSCC QR.
+    raw_zpl=PrintServer().build_pallet_label_zpl(dict(nazwa='Laktoza',ilosc=1000,jednostka='kg',typ='SUROWIEC',nr_palety='SUR000001795894686493'))
+    assert '^FO180,195^BQN,2,18' in raw_zpl
+    assert '^FO40,60^A0N,50,50^FDSUROWIEC' not in raw_zpl
+    assert '^FO583,975^BQN,2,3' in raw_zpl

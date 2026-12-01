@@ -305,7 +305,15 @@ function confirmApply() {
         body: JSON.stringify({sesja_id: {{ sesja.id }}})
     }).then(r => r.json()).then(data => {
         if(data.success) {
-            alert("Baza danych została zaktualizowana pomyślnie.");
+            const missingCount = Number(data.missing_buffer_count || 0);
+            if (missingCount > 0) {
+                if (confirm(`Baza danych została zaktualizowana.\n\nW buforze braków (INW_BRAKI) znajduje się ${missingCount} palet do weryfikacji.\nCzy chcesz teraz przejść do bufora braków, aby zdecydować co z nimi zrobić?`)) {
+                    window.location.href = '{{ url_for("inwentaryzacja.braki_inwentaryzacyjne") }}';
+                    return;
+                }
+            } else {
+                alert("Baza danych została zaktualizowana pomyślnie.");
+            }
             window.location.reload();
         } else {
             alert("Błąd: " + data.message);

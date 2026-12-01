@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Raport Produkcji AGRO - {{ data_planu }}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/pallet_report_foil_loss.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/pallet_report_foil_loss.css', v='20261201_notes') }}">
     <style>
         :root {
             --primary: #2c3e50;
@@ -535,7 +535,7 @@
         }
     </script>
     {% if is_masteradmin %}
-    <script src="{{ url_for('static', filename='js/pallet_report_foil_loss.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/pallet_report_foil_loss.js', v='20261201_notes') }}"></script>
     {% endif %}
 </body>
 </html>

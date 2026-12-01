@@ -3,7 +3,7 @@
   "language": "en,pl,uk",
   "import": ["@cspell/dict-pl_pl/cspell-ext.json", "@cspell/dict-uk-ua/cspell-ext.json"],
   "words": [
-    "barcodes", "palletizer", "autorenew", "elems", "opakowaniaplan", "transactional", "nontransactional", "minmax",
+    "barcodes", "palletizer", "autorenew", "elems", "opakowaniaplan", "transactional", "nontransactional", "minmax", "fdilosc", "fdnr", "fdpartia", "fdprodukcja", "fdqa", "fdtermin", "fdwaga", "zuzyte", "wstecznie", "archiwizuj", "docelowa", "inw", "braki", "zasypu", "korekty", "opisy", "kolumny", "poziomy",
     "wysylki", "zakladki", "mixowanie", "slownik", "zaladunki", "stepnpio", "pname", "endmacro", "previtem", "winput", "groupby", "wydozowań", "myisam",
     "nieoplacone", "pozostalo", "lastrowid", "ZALOZENIE", "bledow", "endpointu", "resolvera", "zalaczniki", "zgloszenia", "errorlevel", "Bagów", "czyszcz", "podzial", "przeklasyfik", "przesuni", "reclass", "relokac", "yxxx", "rstrip", "rejectattr", "wrctx", "blad", "qrserver", "unclipped", "multicell",
     "anulowal", "Szwar", "Boczk", "szwarark", "boczkmar", "tasma", "tasmy", "tasm", "MaxFutter", "Futter", "inputmode", "recalc", "upsert", "przyjeta", "przydatnosci", "palete", "conv", "attr", "tojson", "oninput", "wyrob", "bfdbfe", "fafc", "przelicznik", "przeliczniki", "przeliczeniu", "przeliczników", "ssccs", "awizacja", "lookback", "Polmlek", "Mlekovita", "DOST", "dcfce", "Zasypany", "PRZESUNIECIE", "deduplicates", "ilosc", "zasypow", "jakosc", "onchange", "dosypki", "zasypy", "WTRANZYCIE", "WTRANZYCIEOSIP", "hostnames", "SMTPSSL", "socktype", "Gunicorn", "delenv", "autouse", "IPPROTO", "SECP",

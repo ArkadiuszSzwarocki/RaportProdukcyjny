@@ -106,19 +106,16 @@ class LocationService:
                 'MDO01', 'MD01',
             }
 
-            # Standard rack map: R01-R07 - R04 has 6 places, R05 has 4 rows, R06 has 5 rows, R07 has 11 places x 4 rows
-            for rack_no in range(1, 8):
-                rack_prefix = f"R{rack_no:02d}"
-                max_places = 6 if rack_prefix == 'R04' else (11 if rack_prefix == 'R07' else 10)
-                max_rows = 5 if rack_prefix == 'R06' else (4 if rack_prefix in ('R05', 'R07') else 3)
+            # Dynamic rack map from magazyn_dozwolone_lokalizacje (kolumny x poziomy)
+            from app.repositories.settings_repository import SettingsRepository
+            rack_dims = SettingsRepository.get_rack_dimensions_map()
+            for rack_prefix, dims in rack_dims.items():
+                candidates.add(rack_prefix)
+                max_places = int(dims[0])
+                max_rows = int(dims[1])
                 for place in range(1, max_places + 1):
                     for row in range(1, max_rows + 1):
                         candidates.add(f"{rack_prefix}{place:02d}{row:02d}")
-
-            # Regał półkowy R09: 4 kolumny/rzędy x 6 poziomów/półek (R090101 - R090406)
-            for place in range(1, 5):
-                for row in range(1, 7):
-                    candidates.add(f"R09{place:02d}{row:02d}")
 
             for idx in range(1, 78):
                 candidates.add(f"OS{idx:02d}")

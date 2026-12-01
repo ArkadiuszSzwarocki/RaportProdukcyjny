@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -311,6 +312,21 @@ class PrintServer:
         payload = label_data if isinstance(label_data, dict) else {}
         pallet_id = str(payload.get('nr_palety') or payload.get('nrPalety') or '').strip()
         name = str(payload.get('nazwa') or 'Brak nazwy').strip()
+        roll_num = payload.get('nr_rolki')
+        roll_match = re.search(r'\s*[\[\(]\s*rolka\s*#?\s*(\d+)\s*[\]\)]\s*$', name, re.IGNORECASE)
+        if roll_match:
+            if roll_num in (None, ''):
+                roll_num = roll_match.group(1)
+            name = name[:roll_match.start()].strip() or 'Brak nazwy'
+        roll_badge_zpl = ''
+        name_fb_width = 732
+        if roll_num not in (None, ''):
+            roll_badge_text = _zpl_text(f'R{roll_num}', 8)
+            roll_badge_zpl = (
+                f'^FO655,35^GC120,60,B^FS\n'
+                f'^FO655,70^FR^A0N,62,62^FB120,1,0,C^FD{roll_badge_text}^FS'
+            )
+            name_fb_width = 605
         unit = payload.get('jednostka') or payload.get('unit') or payload.get('jm') or 'kg'
         line = str(payload.get('linia') or 'AGRO').strip()
         is_packaging = is_packaging_item(name, unit=unit, typ=payload.get('typ'), pallet_nr=pallet_id)
@@ -335,8 +351,7 @@ class PrintServer:
         unit = 'szt.' if is_packaging else 'kg'
         quantity = self._format_qty_display(payload.get('ilosc'))
         weight_suffix = ''
-        quantity_font = '85,85'
-        detail_qr_y = 975
+        quantity_font = '100,90' if is_packaging else '90,85'
         if is_packaging:
             from app.services.film_quantity import conversion_weights, tape_weight_fields
             fields = tape_weight_fields(name, payload.get('ilosc') or 0, conversion_weights())
@@ -344,9 +359,8 @@ class PrintServer:
                 fields = tape_weight_fields(name,payload.get('ilosc') or 0,{name.casefold():payload['piece_weight_kg']})
             if fields:
                 weight = format(fields['weight_kg'], '.3f').rstrip('0').rstrip('.')
-                weight_suffix = f'^FO430,1150^A0N,34,28^FD{weight} kg^FS'
-                quantity_font = '48,36'
-                detail_qr_y = 940
+                weight_suffix = f'^FO430,1085^A0N,72,62^FB340,1,0,R^FD{weight} kg^FS'
+                quantity_font = '85,75'
         batch = _zpl_text(payload.get('partia') or payload.get('nr_partii') or '---', 60)
         production = _zpl_text(
             payload.get('data') or payload.get('data_produkcji') or datetime.now().strftime('%Y-%m-%d'), 30
@@ -356,33 +370,39 @@ class PrintServer:
         safe_id = _zpl_text(pallet_id, 64)
         copies = max(1, min(100, int(copies or 1)))
 
-        qr_payload = {
-            'typ': title,
-            'sscc': safe_id,
-            'partia': batch,
-            'prod': safe_name,
-            'ilosc': quantity,
-            'jm': unit,
-        }
-        if tank_code:
-            qr_payload['zbiornik'] = tank_code
-        qr_data = json.dumps(qr_payload, ensure_ascii=False).replace('^', '').replace('~', '')
+        detail_qr_line = ''
+        if not is_packaging:
+            qr_payload = {
+                'typ': title,
+                'sscc': safe_id,
+                'partia': batch,
+                'prod': safe_name,
+                'ilosc': quantity,
+                'jm': unit,
+            }
+            if tank_code:
+                qr_payload['zbiornik'] = tank_code
+            qr_data = json.dumps(qr_payload, ensure_ascii=False).replace('^', '').replace('~', '')
+            detail_qr_line = f'^FO583,975^BQN,2,3^FDQA,{qr_data}^FS'
+
+        qty_label_y = 995 if is_packaging else 1010
+        qty_value_y = 1075 if is_packaging else 1085
 
         return f"""^XA
 ^CI28
 ^PW812^LL1214
 ^FO20,20^GB772,1174,4^FS
-^FO40,60^A0N,50,50^FD{title}^FS
-^FO40,150^A0N,65,65^FB720,3,0,C^FD{safe_name}^FS
-^FO250,320^BQN,2,12^FDQA,{safe_id}^FS
-^FO40,650^A0N,55,55^FB720,1,0,C^FD{safe_id}^FS
-^FO40,750^A0N,45,45^FDPARTIA: {batch}^FS
-^FO40,825^A0N,45,45^FDPRODUKCJA: {production}^FS
-^FO40,900^A0N,45,45^FDTERMIN: {expiry}^FS
-^FO40,1070^A0N,60,60^FDILOSC:^FS
-^FO40,1140^A0N,{quantity_font}^FD{quantity} {unit}^FS
+^FO40,45^A0N,65,65^FB{name_fb_width},2,0,C^FD{safe_name}^FS
+{roll_badge_zpl}
+^FO180,195^BQN,2,18^FDQA,{safe_id}^FS
+^FO40,665^A0N,55,55^FB732,1,0,C^FD{safe_id}^FS
+^FO40,745^A0N,45,45^FDPARTIA: {batch}^FS
+^FO40,805^A0N,45,45^FDPRODUKCJA: {production}^FS
+^FO40,865^A0N,45,45^FDTERMIN: {expiry}^FS
+^FO40,{qty_label_y}^A0N,60,60^FDILOSC:^FS
+^FO40,{qty_value_y}^A0N,{quantity_font}^FD{quantity} {unit}^FS
 {weight_suffix}
-^FO583,{detail_qr_y}^BQN,2,3^FDQA,{qr_data}^FS
+{detail_qr_line}
 ^PQ{copies}
 ^XZ"""
 

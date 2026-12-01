@@ -14,6 +14,14 @@
             <button type="button" onclick="openTapeConverterModal()" class="btn-outline" style="padding: 12px 20px; border-radius: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; border: 2px solid #bfdbfe; color: #1d4ed8; background: #eff6ff; cursor: pointer;">
                 <span class="material-icons">calculate</span> PRZELICZNIK TAŚM
             </button>
+            {% if role in ['lider', 'admin', 'masteradmin', 'kierownik', 'zarzad'] %}
+            <a href="{{ url_for('inwentaryzacja.braki_inwentaryzacyjne') }}" class="btn-outline" style="padding: 12px 20px; border-radius: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; text-decoration: none; border: 2px solid #fde68a; color: #92400e; background: #fffbeb;">
+                <span class="material-icons">inventory_2</span> BUFOR BRAKÓW
+                {% if missing_buffer_count %}
+                <span style="background:#dc2626; color:#fff; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:800;">{{ missing_buffer_count }}</span>
+                {% endif %}
+            </a>
+            {% endif %}
             <a href="{{ url_for('inwentaryzacja.podsumowanie_dnia') }}" class="btn-outline" style="padding: 12px 24px; border-radius: 12px; font-weight: 700; display: flex; align-items: center; gap: 10px; text-decoration: none; border: 2px solid #e2e8f0; color: #475569; background: white;">
                 <span class="material-icons">event_note</span> RAPORT DZIENNY
             </a>
