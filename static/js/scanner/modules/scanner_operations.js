@@ -81,7 +81,23 @@ function isLP01Packaging(pallet) {
 function openLP01Modal(loc, subrollOverride) {
   if (!currentPallet) return;
   activeSubrollForLP01 = subrollOverride || null;
-  const filmEnabled = String(LINIA).toUpperCase() === 'AGRO' && isLP01Packaging(currentPallet);
+  const isPkg = isLP01Packaging(currentPallet);
+  const subrollsCount = Number(currentPallet.subrolls_count || 0);
+  const looseQty = currentPallet.unassigned_szt !== undefined && currentPallet.unassigned_szt !== null
+    ? Math.max(0, Math.round(Number(currentPallet.unassigned_szt)))
+    : Math.max(0, Math.round(parseFloat(currentPallet.stan_magazynowy || 0) - Number(currentPallet.subrolls_total_szt || 0)));
+
+  if (!activeSubrollForLP01 && isPkg && subrollsCount > 0 && looseQty <= 0) {
+    const scanInput = document.getElementById('scanInput');
+    if (scanInput) {
+      scanInput.value = '';
+      scanInput.focus();
+    }
+    showToast('⛔ Cała paleta jest rozpisana na podrolki ROL (0 szt. luzem). Zeskanuj konkretną rolkę ROL zamiast palety-matki!', 'danger');
+    return;
+  }
+
+  const filmEnabled = String(LINIA).toUpperCase() === 'AGRO' && isPkg;
   if (filmEnabled && !window.Lp01Film) {
     showToast('Moduł wydania folii jeszcze się ładuje. Spróbuj ponownie za chwilę.', 'warn');
     return;
@@ -100,9 +116,10 @@ function openLP01Modal(loc, subrollOverride) {
   const qtyInput = document.getElementById('lp01ModalQty');
   const unitEl = document.getElementById('lp01ModalUnit');
 
+  const hasReservedSubrolls = !activeSubrollForLP01 && isPkg && subrollsCount > 0;
   const maxQty = activeSubrollForLP01
     ? Number(activeSubrollForLP01.ilosc_szt || 0)
-    : parseFloat(currentPallet.stan_magazynowy || 0);
+    : (hasReservedSubrolls ? looseQty : parseFloat(currentPallet.stan_magazynowy || 0));
   const unit = currentPallet.jednostka || currentPallet.unit || 'szt.';
   const baseName = currentPallet.nazwa || currentPallet.produkt || 'Materiał';
 
@@ -112,7 +129,7 @@ function openLP01Modal(loc, subrollOverride) {
       : baseName;
   }
   if (sourceLocEl) sourceLocEl.textContent = currentPallet.lokalizacja || 'Magazyn';
-  if (maxQtyEl) maxQtyEl.textContent = `${maxQty} ${unit}`;
+  if (maxQtyEl) maxQtyEl.textContent = hasReservedSubrolls ? `${maxQty} ${unit} (luzem)` : `${maxQty} ${unit}`;
   if (unitEl) unitEl.textContent = unit;
   if (qtyInput) {
     qtyInput.readOnly = Boolean(activeSubrollForLP01);
@@ -160,7 +177,13 @@ function submitLP01Modal() {
     return;
   }
   const qtyInput = document.getElementById('lp01ModalQty');
-  const maxQty = parseFloat(currentPallet.stan_magazynowy || 0);
+  const subrollsCount = Number(currentPallet.subrolls_count || 0);
+  const looseQty = currentPallet.unassigned_szt !== undefined && currentPallet.unassigned_szt !== null
+    ? Math.max(0, Math.round(Number(currentPallet.unassigned_szt)))
+    : Math.max(0, Math.round(parseFloat(currentPallet.stan_magazynowy || 0) - Number(currentPallet.subrolls_total_szt || 0)));
+  const maxQty = activeSubrollForLP01
+    ? Number(activeSubrollForLP01.ilosc_szt || 0)
+    : (isLP01Packaging(currentPallet) && subrollsCount > 0 ? looseQty : parseFloat(currentPallet.stan_magazynowy || 0));
   const parsedQty = parseFloat(qtyInput ? qtyInput.value : 0);
 
   if (isNaN(parsedQty) || parsedQty <= 0 || (maxQty > 0 && parsedQty > maxQty)) {
