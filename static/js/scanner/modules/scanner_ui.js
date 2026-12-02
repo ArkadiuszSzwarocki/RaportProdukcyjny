@@ -1,5 +1,49 @@
 // cspell:words naważanie
+function renderScannedSubrollCard(p) {
+  const card = document.getElementById('scannedSubrollCard');
+  if (!card) return;
+  const sr = p && p.selected_subroll ? p.selected_subroll : null;
+  if (!sr) {
+    card.innerHTML = '';
+    card.classList.add('is-hidden');
+    return;
+  }
+  const qtyText = `${Number(sr.ilosc_szt || 0).toLocaleString('pl-PL')} szt.`;
+  const kgText = sr.weight_kg != null
+    ? `${Number(sr.weight_kg).toLocaleString('pl-PL', { maximumFractionDigits: 3 })} kg`
+    : '';
+  const retBadge = sr.zrodlo === 'ZWROT_LP01'
+    ? '<span class="subroll-return-tag">Zwrot LP01</span>'
+    : '';
+  card.innerHTML = `
+    <div class="scanned-subroll-header">
+      <div class="scanned-subroll-title-row">
+        <span class="material-icons scanned-subroll-icon">qr_code_2</span>
+        <span>Zeskanowana rolka</span>
+        <span class="scanned-subroll-nr">Rolka #${Number(sr.nr_rolki || 0)}</span>
+        ${retBadge}
+      </div>
+      <button type="button" class="subroll-btn-print" title="Drukuj etykietę rolki" onclick="printSubrollZpl('${scannerEscapeHtml(sr.kod_rolki)}')">🖨️ Etykieta</button>
+    </div>
+    <div class="scanned-subroll-body">
+      <div class="scanned-subroll-main">
+        <div class="scanned-subroll-name">${scannerEscapeHtml(p.nazwa || 'Folia')}</div>
+        <div class="scanned-subroll-code">${scannerEscapeHtml(sr.kod_rolki)}</div>
+      </div>
+      <div class="scanned-subroll-metrics">
+        <div class="scanned-subroll-qty">${qtyText}</div>
+        ${kgText ? `<div class="scanned-subroll-kg">${kgText}</div>` : ''}
+      </div>
+    </div>
+    <div class="scanned-subroll-hint">
+      Zeskanuj <strong>LP01</strong>, aby wydać tę rolkę na maszynę (paleta-matka poniżej zostanie na magazynie).
+    </div>
+  `;
+  card.classList.remove('is-hidden');
+}
+
 function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
+  renderScannedSubrollCard(p);
   const container = document.getElementById('palletSubrollsContainer');
   if (!container) return;
   const subrolls = Array.isArray(p.subrolls) ? p.subrolls : [];
@@ -561,6 +605,7 @@ function hidePallet() {
     subrollsBox.innerHTML = '';
     subrollsBox.classList.add('is-hidden');
   }
+  renderScannedSubrollCard(null);
 
   const barContainer = document.getElementById('palletTimeoutBarContainer');
   if (barContainer) barContainer.style.display = 'none';
