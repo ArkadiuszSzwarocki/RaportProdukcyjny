@@ -45,6 +45,38 @@
           class="scn-lp01-prev-input">
         <small>Wpisz 0, jeśli rolka się skończyła: ilość zostanie skorygowana według licznika. Dodatnia pozostałość pozostaje do zwrotu.</small>
       </div>
+      <div id="lp01MountConfirmBox" hidden style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fefce8;border:1px solid #fde047;">
+        <div style="font-weight:700;color:#854d0e;font-size:0.9rem;margin-bottom:4px;">
+          Rolka używana wcześniej — potwierdź stan przed założeniem
+        </div>
+        <div style="font-size:0.85rem;color:#422006;margin-bottom:8px;">
+          Stan w systemie: <strong id="lp01ConfirmSysSummary">-</strong>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px;font-size:0.85rem;">
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="radio" name="lp01MountConfirmMode" value="match" checked onchange="toggleLP01MountAdjust(false)">
+            <span>Zgadza się</span>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="radio" name="lp01MountConfirmMode" value="adjust" onchange="toggleLP01MountAdjust(true)">
+            <span>Wpisz inną wagę / szt.</span>
+          </label>
+        </div>
+        <div id="lp01MountAdjustInputs" hidden style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+          <div>
+            <label for="lp01ConfirmKg" style="font-size:0.78rem;color:#713f12;">Rzeczywista waga (kg)</label>
+            <input id="lp01ConfirmKg" type="number" step="0.01" min="0" class="form-control" placeholder="kg" oninput="syncLP01ConfirmFromKg()">
+          </div>
+          <div>
+            <label for="lp01ConfirmSzt" style="font-size:0.78rem;color:#713f12;">Rzeczywista ilość (szt.)</label>
+            <input id="lp01ConfirmSzt" type="number" step="1" min="0" class="form-control" placeholder="szt." oninput="syncLP01ConfirmFromSzt()">
+          </div>
+          <div style="grid-column:1 / -1;">
+            <input id="lp01ConfirmNote" type="text" maxlength="200" class="form-control" placeholder="Uwaga (opcjonalnie, np. zważono przed założeniem)">
+          </div>
+        </div>
+      </div>
+
       <small>Wpisz ilość na pobieranej rolce. Każde pobranie zapisuje się osobno; maksymalnie dwie rolki na zlecenie.</small>
       <div data-film-status role="status" class="scn-lp01-status"></div>
       <div data-film-error class="scn-lp01-error"></div>

@@ -174,6 +174,17 @@ def api_lp01_film_plans():
     return jsonify(success=True, plans=FolioAssignmentService.plans(source_id))
 
 
+@agro_warehouse_bp.route('/api/lp01/film-roll-context', methods=['GET'])
+@login_required
+def api_lp01_film_roll_context():
+    from app.services.folio.folio_validation_service import FoilValidationService
+    source_id = request.args.get('source_id', type=int)
+    if not source_id:
+        return jsonify(success=False, message='Brak source_id.'), 400
+    ctx = FoilValidationService.get_roll_mount_context(source_id)
+    return jsonify(success=True, data=ctx)
+
+
 @agro_warehouse_bp.route('/api/lp01/film-roll', methods=['POST'])
 @login_required
 def api_lp01_film_roll():
@@ -181,6 +192,13 @@ def api_lp01_film_roll():
     data = request.get_json(silent=True) or {}
     if str(data.get('linia', 'AGRO')).upper() != 'AGRO' or data.get('type', 'Opakowanie') != 'Opakowanie':
         return jsonify(success=False, message='Do zlecenia można przypisać folię z magazynu opakowań AGRO.'), 400
+    confirmed_szt = data.get('confirmed_szt')
+    confirmed_kg = data.get('confirmed_kg')
+    confirm_note = data.get('confirm_note') or ''
+    if confirmed_szt == '':
+        confirmed_szt = None
+    if confirmed_kg == '':
+        confirmed_kg = None
     subroll_id = data.get('subroll_id')
     if subroll_id and str(subroll_id).isdigit():
         from app.dto.packaging_subroll_dto import SubrollDispatchCommand
@@ -201,7 +219,8 @@ def api_lp01_film_roll():
         return jsonify(success=ok, message=message), 200 if ok else 400
     ok, message = FolioAssignmentService.assign(data.get('id'), data.get('plan_id'), data.get('amount'),
         session.get('login', 'System'), role=data.get('roll_role','prepared'), request_key=data.get('request_key'), previous_remaining=data.get('previous_remaining'),
-        replacement_at=data.get('replacement_at'), replacement_reason=data.get('replacement_reason'), recovery_reason=data.get('recovery_reason'))
+        replacement_at=data.get('replacement_at'), replacement_reason=data.get('replacement_reason'), recovery_reason=data.get('recovery_reason'),
+        confirmed_szt=confirmed_szt, confirmed_kg=confirmed_kg, confirm_note=confirm_note)
     return jsonify(success=ok, message=message), 200 if ok else 400
 
 

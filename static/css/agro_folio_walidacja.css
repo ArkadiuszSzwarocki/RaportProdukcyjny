@@ -1,0 +1,285 @@
+/* Walidacja rozliczania folii AGRO */
+.fv-page {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 16px 20px 48px;
+}
+
+.fv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.fv-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.fv-subtitle {
+  margin: 4px 0 0;
+  color: #475569;
+  font-size: 0.92rem;
+}
+
+.fv-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  border-bottom: 2px solid #e2e8f0;
+  padding-bottom: 8px;
+}
+
+.fv-tab {
+  padding: 8px 16px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #475569;
+  background: #f1f5f9;
+  transition: background 0.15s, color 0.15s;
+}
+
+.fv-tab.active {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.fv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.fv-kpi {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.fv-kpi-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.fv-kpi-val {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 4px;
+}
+
+.fv-kpi-sub {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.fv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.fv-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fv-filter-group label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.fv-filter-group input,
+.fv-filter-group select {
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.fv-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fv-btn-primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.fv-btn-ok {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.fv-btn-outline {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.fv-order-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 5px solid #94a3b8;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.fv-order-card.status-ok { border-left-color: #16a34a; }
+.fv-order-card.status-warn { border-left-color: #d97706; }
+.fv-order-card.status-error { border-left-color: #dc2626; }
+
+.fv-order-summary {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr 1.1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+
+.fv-order-summary:hover {
+  background: #f8fafc;
+}
+
+.fv-order-details {
+  display: none;
+  border-top: 1px solid #e2e8f0;
+  padding: 14px 16px;
+  background: #f8fafc;
+}
+
+.fv-order-card.open .fv-order-details {
+  display: block;
+}
+
+.fv-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin: 2px 4px 2px 0;
+}
+
+.fv-badge-ok { background: #dcfce7; color: #166534; }
+.fv-badge-warn { background: #fef3c7; color: #92400e; }
+.fv-badge-error { background: #fee2e2; color: #991b1b; }
+.fv-badge-info { background: #e0f2fe; color: #075985; }
+.fv-badge-verified { background: #dbeafe; color: #1e40af; }
+
+.fv-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.86rem;
+}
+
+.fv-table th,
+.fv-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.fv-table th {
+  background: #f1f5f9;
+  color: #334155;
+  font-weight: 700;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+
+.fv-metric-main {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.fv-metric-kg {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.fv-comments-box {
+  margin-top: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.fv-comment-item {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.86rem;
+}
+
+.fv-comment-item:last-child {
+  border-bottom: none;
+}
+
+.fv-comment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fv-comment-form select,
+.fv-comment-form input {
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+.fv-comment-form input[name="tresc"] {
+  flex: 1;
+  min-width: 240px;
+}
+
+.fv-timeline-inv {
+  background: #eff6ff !important;
+}
+
+@media (max-width: 1024px) {
+  .fv-order-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+}

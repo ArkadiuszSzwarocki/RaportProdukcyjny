@@ -817,6 +817,60 @@ def _create_tables(cursor):
     """)
 
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS folio_walidacja_komentarze (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            plan_id INT NULL,
+            link_id INT NULL,
+            opakowanie_id INT NULL,
+            sscc VARCHAR(64) NULL,
+            kategoria VARCHAR(40) NOT NULL DEFAULT 'INNE',
+            tresc TEXT NOT NULL,
+            autor_login VARCHAR(100) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_folio_wal_kom_plan (plan_id),
+            INDEX idx_folio_wal_kom_link (link_id),
+            INDEX idx_folio_wal_kom_opak (opakowanie_id),
+            INDEX idx_folio_wal_kom_sscc (sscc)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS folio_walidacja_status (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            scope_type VARCHAR(16) NOT NULL,
+            scope_id INT NOT NULL,
+            status VARCHAR(24) NOT NULL DEFAULT 'ZWERYFIKOWANE',
+            notatka VARCHAR(255) NULL,
+            autor_login VARCHAR(100) NOT NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_folio_walidacja_scope (scope_type, scope_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS folio_walidacja_potwierdzenia (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            link_id INT NULL,
+            plan_id INT NULL,
+            opakowanie_id INT NOT NULL,
+            sscc VARCHAR(64) NULL,
+            system_szt INT NOT NULL,
+            system_kg DECIMAL(10,3) NULL,
+            potwierdzone_szt INT NOT NULL,
+            potwierdzone_kg DECIMAL(10,3) NULL,
+            roznica_szt INT NOT NULL DEFAULT 0,
+            roznica_kg DECIMAL(10,3) NULL,
+            waga_worka_kg DECIMAL(10,5) NULL,
+            uwagi VARCHAR(255) NULL,
+            autor_login VARCHAR(100) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_folio_wal_potw_link (link_id),
+            INDEX idx_folio_wal_potw_opak (opakowanie_id),
+            INDEX idx_folio_wal_potw_plan (plan_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """)
+
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS mom_rozliczenia (
             id INT AUTO_INCREMENT PRIMARY KEY,
             plan_id INT NOT NULL,
