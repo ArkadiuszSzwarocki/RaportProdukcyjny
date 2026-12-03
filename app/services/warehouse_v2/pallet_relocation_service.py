@@ -240,12 +240,29 @@ class PalletRelocationService:
                 return False, "Ilość do przeniesienia musi być większa od zera.", None
                 
             real_pallet_id = row.get('id')
-            if amount_to_move >= qty:
-                cursor = conn.cursor()
-                cursor.execute(f"UPDATE {table} SET lokalizacja = %s WHERE id = %s", (new_location, real_pallet_id))
-                moved_qty = qty
-            
             is_split = amount_to_move < qty
+            is_lp01_target = str(new_location).strip().upper() in ('LP01', 'MASZYNA')
+            if (is_split or is_lp01_target) and pallet_type == 'Opakowanie':
+                from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
+                reserved = sum(
+                    int(item['ilosc_szt'])
+                    for item in PackagingSubrollRepository.list_active_by_parent(cursor, int(real_pallet_id), for_update=True)
+                )
+                if reserved > 0 and amount_to_move > qty - reserved:
+                    loose_avail = max(0, int(round(qty - reserved)))
+                    if loose_avail > 0:
+                        return (
+                            False,
+                            f'Paleta-matka zawiera podrolki ROL (pula luzem: {loose_avail} szt). '
+                            'Zeskanuj konkretną rolkę ROL albo wydaj maksymalnie ilość z puli luzem.',
+                            None,
+                        )
+                    return (
+                        False,
+                        'Paleta-matka zawiera podrolki ROL (0 szt luzem). Zeskanuj konkretną rolkę ROL zamiast całej palety.',
+                        None,
+                    )
+
             if not is_split:
                 cursor = conn.cursor()
                 target_pallet_sscc = nr_palety

@@ -78,6 +78,13 @@
             </span>
         </a>
         {% endif %}
+        {% if role in ['lider', 'lider_agro', 'masteradmin'] %}
+        <a href="{{ url_for('production.agro_folio_walidacja') }}"
+            class="nav-sub-item {% if request.endpoint == 'production.agro_folio_walidacja' %}active{% endif %}">
+            Walidacja folii
+        </a>
+        {% endif %}
+
         {% set can_manage_packaging = role_has_access('magazyn.agro_packaging') %}
         {% set can_open_packaging = navigation_group_allowed('agro_packaging_stock') and can_manage_packaging %}
         {% set can_open_lp01 = navigation_group_allowed('agro_lp01') and (can_manage_packaging or role_has_access('agro.workowanie')) %}

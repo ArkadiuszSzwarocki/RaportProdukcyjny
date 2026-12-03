@@ -317,7 +317,7 @@ function submitScannerSplit() {
     });
 }
 
-/* ─── Single Sub-Roll Addition Modal (kg / szt) ─────── */
+/* ─── Multi Sub-Roll Addition Modal (kg / szt) ─────── */
 let _scannerTapeSplitMode = 'kg'; // 'kg' | 'szt'
 
 function _parseScannerTapeDecimal(raw) {
@@ -335,9 +335,14 @@ function _getScannerTapeSourceQty() {
   return isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
 }
 
-function _applyScannerTapeSubmitState(canSubmit) {
+function _applyScannerTapeSubmitState(canSubmit, count) {
   const btn = document.getElementById('btnConfirmScannerTapeSplit');
-  if (btn) btn.disabled = !canSubmit;
+  if (!btn) return;
+  btn.disabled = !canSubmit;
+  if (!btn.dataset.submitting) {
+    const label = (count && count > 1) ? `Dodaj podrolki (${count})` : 'Dodaj podrolkę';
+    btn.innerHTML = `<span class="material-icons">add_circle</span> ${label}`;
+  }
 }
 
 function _setSummaryVariant(sumEl, variant) {
@@ -349,23 +354,117 @@ function _setSummaryVariant(sumEl, variant) {
   if (variant) sumEl.classList.add(`subroll-summary-box--${variant}`);
 }
 
-function _refreshSingleSubrollBadge() {
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
-  const bagInp = document.getElementById('tapeSplitBagWeightKg');
-  const badgeEl = document.getElementById('scannerSingleSubrollPcs');
-  if (!badgeEl) return;
+function _getScannerSubrollRowNodes() {
+  const container = document.getElementById('scannerSubrollRows');
+  return container ? Array.from(container.querySelectorAll('.subroll-input-row')) : [];
+}
 
-  const num = rollInp ? _parseScannerTapeDecimal(rollInp.value) : NaN;
-  if (_scannerTapeSplitMode === 'szt') {
-    badgeEl.textContent = (isFinite(num) && num > 0)
-      ? `${Math.round(num).toLocaleString('pl-PL')} szt${Number(bagInp?.value?.replace(',', '.')) > 0 ? ` · ${(Math.round(num) * Number(bagInp.value.replace(',', '.'))).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg` : ''}`
-      : '—';
-    return;
-  }
+function _renumberScannerSubrollRows() {
+  const baseNr = Number(currentPallet?.subrolls_count || 0);
+  const rows = _getScannerSubrollRowNodes();
+  rows.forEach((row, idx) => {
+    const idxEl = row.querySelector('.subroll-row-idx');
+    if (idxEl) idxEl.textContent = `#${baseNr + idx + 1}`;
+    const rmBtn = row.querySelector('.subroll-remove-row-btn');
+    if (rmBtn) rmBtn.style.display = rows.length > 1 ? '' : 'none';
+  });
+}
+
+function _refreshAllSubrollBadges() {
+  const bagInp = document.getElementById('tapeSplitBagWeightKg');
   const bagKg = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
-  badgeEl.textContent = (isFinite(num) && num > 0 && isFinite(bagKg) && bagKg > 0)
-    ? `= ${Math.round(num / bagKg).toLocaleString('pl-PL')} szt`
-    : '—';
+  const isSzt = _scannerTapeSplitMode === 'szt';
+
+  _getScannerSubrollRowNodes().forEach((row) => {
+    const inp = row.querySelector('[data-subroll-input]');
+    const badgeEl = row.querySelector('[data-subroll-badge]');
+    if (!badgeEl) return;
+    const num = inp ? _parseScannerTapeDecimal(inp.value) : NaN;
+    if (isSzt) {
+      if (isFinite(num) && num > 0) {
+        const pcs = Math.round(num);
+        const kgPart = (isFinite(bagKg) && bagKg > 0)
+          ? ` · ${(pcs * bagKg).toLocaleString('pl-PL', { maximumFractionDigits: 3 })} kg`
+          : '';
+        badgeEl.textContent = `${pcs.toLocaleString('pl-PL')} szt${kgPart}`;
+      } else {
+        badgeEl.textContent = '—';
+      }
+    } else {
+      badgeEl.textContent = (isFinite(num) && num > 0 && isFinite(bagKg) && bagKg > 0)
+        ? `= ${Math.round(num / bagKg).toLocaleString('pl-PL')} szt`
+        : '—';
+    }
+  });
+}
+
+function addScannerSubrollRow(focusNew) {
+  const container = document.getElementById('scannerSubrollRows');
+  if (!container) return;
+
+  const isKg = _scannerTapeSplitMode !== 'szt';
+  const row = document.createElement('div');
+  row.className = 'subroll-input-row';
+  row.innerHTML = `
+    <span class="subroll-row-idx">#1</span>
+    <input type="text" inputmode="decimal" class="subroll-num-input" data-subroll-input placeholder="${isKg ? 'kg...' : 'szt...'}">
+    <span class="subroll-converted-badge" data-subroll-badge>—</span>
+    <button type="button" class="subroll-remove-row-btn" title="Usuń wiersz">&times;</button>
+  `;
+
+  const inp = row.querySelector('[data-subroll-input]');
+  const rmBtn = row.querySelector('.subroll-remove-row-btn');
+  if (inp) {
+    inp.addEventListener('input', () => {
+      _refreshAllSubrollBadges();
+      _updateScannerTapeSummary();
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const btn = document.getElementById('btnConfirmScannerTapeSplit');
+        if (btn && !btn.disabled) submitScannerTapeSplit();
+      }
+    });
+  }
+  if (rmBtn) {
+    rmBtn.addEventListener('click', () => {
+      row.remove();
+      if (_getScannerSubrollRowNodes().length === 0) {
+        addScannerSubrollRow(false);
+        return;
+      }
+      _renumberScannerSubrollRows();
+      _refreshAllSubrollBadges();
+      _updateScannerTapeSummary();
+    });
+  }
+
+  container.appendChild(row);
+  _renumberScannerSubrollRows();
+  _refreshAllSubrollBadges();
+  _updateScannerTapeSummary();
+  if (focusNew && inp) {
+    inp.focus();
+  }
+}
+
+function _collectScannerSubrollEntries() {
+  const bagInp = document.getElementById('tapeSplitBagWeightKg');
+  const bagKg = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
+  const isSzt = _scannerTapeSplitMode === 'szt';
+  const entries = [];
+
+  _getScannerSubrollRowNodes().forEach((row) => {
+    const inp = row.querySelector('[data-subroll-input]');
+    const rawVal = inp ? _parseScannerTapeDecimal(inp.value) : NaN;
+    if (!isFinite(rawVal) || rawVal <= 0) return;
+    const pcs = isSzt ? Math.round(rawVal) : (isFinite(bagKg) && bagKg > 0 ? Math.round(rawVal / bagKg) : 0);
+    if (pcs > 0) {
+      entries.push({ rawVal, pcs });
+    }
+  });
+  return { entries, bagKg, isSzt };
 }
 
 function setScannerTapeSplitMode(mode) {
@@ -374,7 +473,6 @@ function setScannerTapeSplitMode(mode) {
   const sztBtn = document.getElementById('tapeSplitModeSztBtn');
   const bagRow = document.getElementById('tapeSplitBagWeightRow');
   const lbl = document.getElementById('scannerTapeRollsLabel');
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
 
   const isKg = _scannerTapeSplitMode === 'kg';
   if (kgBtn) kgBtn.classList.toggle('is-active', isKg);
@@ -385,104 +483,76 @@ function setScannerTapeSplitMode(mode) {
       ? 'Waga dodawanej podrolki (kg):'
       : 'Ilość na dodawanej podrolce (szt):';
   }
-  if (rollInp) {
-    rollInp.placeholder = isKg ? 'kg...' : 'szt...';
-    rollInp.focus();
-  }
+  const rows = _getScannerSubrollRowNodes();
+  rows.forEach((row) => {
+    const inp = row.querySelector('[data-subroll-input]');
+    if (inp) inp.placeholder = isKg ? 'kg...' : 'szt...';
+  });
+  const firstInp = rows[0]?.querySelector('[data-subroll-input]');
+  if (firstInp) firstInp.focus();
 
-  _refreshSingleSubrollBadge();
+  _refreshAllSubrollBadges();
   _updateScannerTapeSummary();
 }
 
 function _updateScannerTapeSummary() {
-  const bagInp = document.getElementById('tapeSplitBagWeightKg');
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
   const sumEl = document.getElementById('scannerTapeSplitSummary');
   if (!sumEl) return;
 
   const maxPcs = _getScannerTapeSourceQty();
-  const nextNr = Number(currentPallet?.subrolls_count || 0) + 1;
-  const rawVal = rollInp ? _parseScannerTapeDecimal(rollInp.value) : NaN;
+  const { entries, bagKg, isSzt } = _collectScannerSubrollEntries();
 
-  if (_scannerTapeSplitMode === 'szt') {
-    const pcs = (isFinite(rawVal) && rawVal > 0) ? Math.round(rawVal) : 0;
-    if (pcs <= 0) {
-      _setSummaryVariant(sumEl, null);
-      sumEl.textContent = `Wpisz liczbę sztuk (szt) dla dodawanej podrolki (dostępna pula: ${maxPcs.toLocaleString('pl-PL')} szt).`;
-      _applyScannerTapeSubmitState(false);
-    } else if (pcs > maxPcs) {
-      const diff = pcs - maxPcs;
-      _setSummaryVariant(sumEl, 'error');
-      sumEl.innerHTML = `⛔ Przekroczono dostępną pulę o <strong>${diff.toLocaleString('pl-PL')} szt</strong>! (Wpisano: <strong>${pcs.toLocaleString('pl-PL')} szt</strong> / Wolne: <strong>${maxPcs.toLocaleString('pl-PL')} szt</strong>)`;
-      _applyScannerTapeSubmitState(false);
-    } else {
-      const rem = maxPcs - pcs;
-      _setSummaryVariant(sumEl, 'valid');
-      const remNote = rem > 0
-        ? ` &nbsp;|&nbsp; Nierozpisane zostanie: <strong>${rem.toLocaleString('pl-PL')} szt</strong>`
-        : ' &nbsp;(100% wolnej puli przypisane)';
-      const factor = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
-      const weight = Number.isFinite(factor) && factor > 0 ? ` · ${(pcs * factor).toLocaleString('pl-PL',{maximumFractionDigits:3})} kg` : '';
-      sumEl.innerHTML = `Podrolka #${nextNr}: <strong>${pcs.toLocaleString('pl-PL')} szt${weight}</strong>${remNote}`;
-      _applyScannerTapeSubmitState(true);
-    }
-    return;
-  }
-
-  const bagKg = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
-  if (!isFinite(bagKg) || bagKg <= 0) {
+  if (!isSzt && (!isFinite(bagKg) || bagKg <= 0)) {
     _setSummaryVariant(sumEl, 'warn');
     sumEl.textContent = 'Wpisz wagę 1 worka w kg (np. 0.150), aby przeliczyć podrolkę.';
-    _applyScannerTapeSubmitState(false);
+    _applyScannerTapeSubmitState(false, 0);
     return;
   }
 
-  const kg = (isFinite(rawVal) && rawVal > 0) ? rawVal : 0;
-  const pcs = kg > 0 ? Math.round(kg / bagKg) : 0;
-  if (pcs <= 0) {
+  if (entries.length === 0) {
     _setSummaryVariant(sumEl, null);
-    sumEl.textContent = `Wpisz wagę (kg) dodawanej podrolki (dzielnik: ${bagKg} kg/worek, wolna pula: ${maxPcs.toLocaleString('pl-PL')} szt).`;
-    _applyScannerTapeSubmitState(false);
-  } else if (pcs > maxPcs) {
-    const diff = pcs - maxPcs;
-    _setSummaryVariant(sumEl, 'error');
-    sumEl.innerHTML = `⛔ Przekroczono dostępną pulę o <strong>${diff.toLocaleString('pl-PL')} szt</strong>! (${Math.round(kg * 100) / 100} kg → <strong>${pcs.toLocaleString('pl-PL')} szt</strong> / Wolne: <strong>${maxPcs.toLocaleString('pl-PL')} szt</strong>)`;
-    _applyScannerTapeSubmitState(false);
-  } else {
-    const rem = maxPcs - pcs;
-    _setSummaryVariant(sumEl, 'valid');
-    const remNote = rem > 0
-      ? ` &nbsp;|&nbsp; Nierozpisane zostanie: <strong>${rem.toLocaleString('pl-PL')} szt</strong>`
-      : ' &nbsp;(100% wolnej puli przypisane)';
-    sumEl.innerHTML = `Podrolka #${nextNr}: ${Math.round(kg * 100) / 100} kg → <strong>${pcs.toLocaleString('pl-PL')} szt</strong>${remNote}`;
-    _applyScannerTapeSubmitState(true);
+    sumEl.textContent = isSzt
+      ? `Wpisz liczbę sztuk (szt) dla dodawanej podrolki (dostępna pula: ${maxPcs.toLocaleString('pl-PL')} szt).`
+      : `Wpisz wagę (kg) dodawanej podrolki (dzielnik: ${bagKg} kg/worek, wolna pula: ${maxPcs.toLocaleString('pl-PL')} szt).`;
+    _applyScannerTapeSubmitState(false, 0);
+    return;
   }
+
+  const totalPcs = entries.reduce((acc, e) => acc + e.pcs, 0);
+  const totalKg = isSzt
+    ? (isFinite(bagKg) && bagKg > 0 ? totalPcs * bagKg : NaN)
+    : entries.reduce((acc, e) => acc + e.rawVal, 0);
+
+  if (totalPcs > maxPcs) {
+    const diff = totalPcs - maxPcs;
+    _setSummaryVariant(sumEl, 'error');
+    sumEl.innerHTML = `⛔ Przekroczono dostępną pulę o <strong>${diff.toLocaleString('pl-PL')} szt</strong>! (Suma ${entries.length} rol.: <strong>${totalPcs.toLocaleString('pl-PL')} szt</strong> / Wolne: <strong>${maxPcs.toLocaleString('pl-PL')} szt</strong>)`;
+    _applyScannerTapeSubmitState(false, entries.length);
+    return;
+  }
+
+  const rem = maxPcs - totalPcs;
+  _setSummaryVariant(sumEl, 'valid');
+  const remNote = rem > 0
+    ? ` &nbsp;|&nbsp; Nierozpisane zostanie: <strong>${rem.toLocaleString('pl-PL')} szt</strong>`
+    : ' &nbsp;(100% wolnej puli przypisane)';
+  const weightPart = isFinite(totalKg) && totalKg > 0
+    ? ` · ${(Math.round(totalKg * 100) / 100).toLocaleString('pl-PL')} kg`
+    : '';
+  const title = entries.length > 1
+    ? `Razem (${entries.length} podrolki)`
+    : `Podrolka #${Number(currentPallet?.subrolls_count || 0) + 1}`;
+  sumEl.innerHTML = `${title}: <strong>${totalPcs.toLocaleString('pl-PL')} szt${weightPart}</strong>${remNote}`;
+  _applyScannerTapeSubmitState(true, entries.length);
 }
 
-function _bindSingleSubrollInputs() {
+function _bindTapeSplitBagInput() {
   const bagInp = document.getElementById('tapeSplitBagWeightKg');
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
-
   if (bagInp && !bagInp.dataset.boundTapeSplit) {
     bagInp.dataset.boundTapeSplit = '1';
     bagInp.addEventListener('input', () => {
-      _refreshSingleSubrollBadge();
+      _refreshAllSubrollBadges();
       _updateScannerTapeSummary();
-    });
-  }
-
-  if (rollInp && !rollInp.dataset.boundSingleSubroll) {
-    rollInp.dataset.boundSingleSubroll = '1';
-    rollInp.addEventListener('input', () => {
-      _refreshSingleSubrollBadge();
-      _updateScannerTapeSummary();
-    });
-    rollInp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const btn = document.getElementById('btnConfirmScannerTapeSplit');
-        if (btn && !btn.disabled) submitScannerTapeSplit();
-      }
     });
   }
 }
@@ -498,7 +568,7 @@ function openScannerTapeSplitModal() {
   const qtyEl = document.getElementById('tapeSplitPalletQty');
   const extraInfoEl = document.getElementById('tapeSplitPalletExtra');
   const bagInp = document.getElementById('tapeSplitBagWeightKg');
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
+  const rowsContainer = document.getElementById('scannerSubrollRows');
 
   const availPcs = _getScannerTapeSourceQty();
   const totalStock = Math.round(parseFloat(currentPallet.stan_magazynowy || 0));
@@ -520,8 +590,9 @@ function openScannerTapeSplitModal() {
   }
 
   if (bagInp) bagInp.value = '';
-  if (rollInp) rollInp.value = '';
-  _bindSingleSubrollInputs();
+  if (rowsContainer) rowsContainer.innerHTML = '';
+  _bindTapeSplitBagInput();
+  addScannerSubrollRow(false);
   setScannerTapeSplitMode(_scannerTapeSplitMode);
   overlay.classList.add('is-open');
 
@@ -532,9 +603,10 @@ function openScannerTapeSplitModal() {
         const key = String(currentPallet.nazwa).trim().toLowerCase();
         if (d.map[key]) {
           bagInp.value = String(d.map[key]);
-          _refreshSingleSubrollBadge();
+          _refreshAllSubrollBadges();
           _updateScannerTapeSummary();
-          if (rollInp) rollInp.focus();
+          const firstInp = _getScannerSubrollRowNodes()[0]?.querySelector('[data-subroll-input]');
+          if (firstInp) firstInp.focus();
         } else if (_scannerTapeSplitMode === 'kg') {
           bagInp.focus();
         }
@@ -572,7 +644,7 @@ function saveScannerTapeBagWeight() {
     .then((d) => {
       if (d.success) {
         showToast(`✅ Zapisano ${bagKg} kg/worek dla ${currentPallet.nazwa}`, 'success');
-        _refreshSingleSubrollBadge();
+        _refreshAllSubrollBadges();
         _updateScannerTapeSummary();
       } else {
         showToast(d.message || 'Błąd zapisu wagi worka', 'danger');
@@ -583,10 +655,8 @@ function saveScannerTapeBagWeight() {
 
 function submitScannerTapeSplit() {
   if (!currentPallet) return;
-  const isSzt = _scannerTapeSplitMode === 'szt';
   const bagInp = document.getElementById('tapeSplitBagWeightKg');
-  const rollInp = document.getElementById('scannerSingleSubrollInput');
-  const bagKg = bagInp ? _parseScannerTapeDecimal(bagInp.value) : NaN;
+  const { entries, bagKg, isSzt } = _collectScannerSubrollEntries();
 
   if (!isSzt && (!isFinite(bagKg) || bagKg <= 0)) {
     showToast('Najpierw wpisz wagę 1 worka w kg (np. 0.150)!', 'warn');
@@ -594,23 +664,19 @@ function submitScannerTapeSplit() {
     return;
   }
 
-  const rawVal = rollInp ? _parseScannerTapeDecimal(rollInp.value) : NaN;
-  if (!isFinite(rawVal) || rawVal <= 0) {
-    showToast(`Podaj poprawną wartość > 0 ${isSzt ? 'szt' : 'kg'} dla dodawanej podrolki!`, 'warn');
-    if (rollInp) rollInp.focus();
+  if (entries.length === 0) {
+    showToast(`Podaj poprawną wartość > 0 ${isSzt ? 'szt' : 'kg'} dla co najmniej jednej podrolki!`, 'warn');
+    const firstInp = _getScannerSubrollRowNodes()[0]?.querySelector('[data-subroll-input]');
+    if (firstInp) firstInp.focus();
     return;
   }
 
-  const pcs = isSzt ? Math.round(rawVal) : Math.round(rawVal / bagKg);
-  if (pcs <= 0) {
-    showToast('Podrolka ma 0 szt po przeliczeniu!', 'warn');
-    return;
-  }
-
+  const rollsSzt = entries.map((e) => e.pcs);
+  const totalPcs = rollsSzt.reduce((a, b) => a + b, 0);
   const maxPcs = _getScannerTapeSourceQty();
-  if (pcs > maxPcs) {
+  if (totalPcs > maxPcs) {
     showToast(
-      `⛔ Ilość podrolki (${pcs.toLocaleString('pl-PL')} szt) przekracza wolną pulę palety (${maxPcs.toLocaleString('pl-PL')} szt)!`,
+      `⛔ Suma podrolek (${totalPcs.toLocaleString('pl-PL')} szt) przekracza wolną pulę palety (${maxPcs.toLocaleString('pl-PL')} szt)!`,
       'danger'
     );
     _updateScannerTapeSummary();
@@ -620,6 +686,7 @@ function submitScannerTapeSplit() {
   const printChecked = Boolean(document.getElementById('tapeSplitPrintLabels')?.checked);
   const btn = document.getElementById('btnConfirmScannerTapeSplit');
   if (btn) {
+    btn.dataset.submitting = '1';
     btn.disabled = true;
     btn.innerHTML = '<span class="material-icons">hourglass_top</span> Dodawanie...';
   }
@@ -632,7 +699,7 @@ function submitScannerTapeSplit() {
     body: JSON.stringify({
       pallet_id: currentPallet.id,
       nr_palety: currentPallet.nr_palety,
-      rolls_szt: [pcs],
+      rolls_szt: rollsSzt,
       bag_weight_kg: !isSzt ? bagKg : null,
       save_bag_weight: !isSzt,
       print_labels: printChecked
@@ -652,7 +719,7 @@ function submitScannerTapeSplit() {
     .catch((e) => showToast('Błąd połączenia z serwerem: ' + e, 'danger'))
     .finally(() => {
       if (btn) {
-        btn.innerHTML = '<span class="material-icons">add_circle</span> Dodaj podrolkę';
+        delete btn.dataset.submitting;
       }
       _updateScannerTapeSummary();
     });

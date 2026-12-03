@@ -51,7 +51,8 @@ class FolioAssignmentService:
 
     @staticmethod
     def assign(source_id, plan_id, amount, user, role='prepared', request_key=None, previous_remaining=None,
-               *, subroll_id=None, assignment_result=None, replacement_at=None, replacement_reason=None, recovery_reason=None):
+               *, subroll_id=None, assignment_result=None, replacement_at=None, replacement_reason=None, recovery_reason=None,
+               confirmed_szt=None, confirmed_kg=None, confirm_note=''):
         recovering = role == 'recover_first'
         if role not in ('auto', 'active', 'prepared', 'replace', 'recover_first'):
             return False, 'Nieprawidłowe przeznaczenie rolki.'
@@ -303,6 +304,21 @@ class FolioAssignmentService:
                 (plan_id,data_planu,produkt,opakowanie_id,opakowanie_nazwa,stan_przed,zuzyte_worki,stan_po,autor_login,typ_zdarzenia,licznik_start,link_id)
                 VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,'WSADZENIE',%s,%s)""",
                 (plan_id,plan['data_planu'],plan['produkt'],roll_id,source['nazwa'],amount,amount,user,counter,link_id))
+            if confirmed_szt is not None or confirmed_kg is not None:
+                from app.services.folio.folio_validation_service import FoilValidationService
+                FoilValidationService.record_mount_confirmation(
+                    cur,
+                    link_id=link_id,
+                    plan_id=plan_id,
+                    opakowanie_id=roll_id,
+                    sscc=roll_sscc,
+                    roll_name=source['nazwa'],
+                    system_szt=int(amount),
+                    confirmed_szt=confirmed_szt,
+                    confirmed_kg=confirmed_kg,
+                    user_login=user,
+                    uwagi=confirm_note,
+                )
             if subroll_id is not None:
                 PackagingSubrollRepository.mark_dispatched_to_lp01(cur, int(subroll_id), int(roll_id))
             conn.commit()

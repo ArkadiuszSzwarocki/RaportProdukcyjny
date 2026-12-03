@@ -252,12 +252,27 @@ class WarehouseV2Service:
             if receiving_transfer and abs(amount_to_move - qty) > 0.001:
                 return False, 'Transfer trzeba przyjąć jako pełną paletę.', None
             is_split = amount_to_move < qty
-            if is_split and pallet_type == 'Opakowanie':
+            is_lp01_target = str(new_location).strip().upper() in ('LP01', 'MASZYNA')
+            if (is_split or is_lp01_target) and pallet_type == 'Opakowanie':
                 from app.repositories.packaging_subroll_repository import PackagingSubrollRepository
-                reserved = sum(int(item['ilosc_szt']) for item in
-                               PackagingSubrollRepository.list_active_by_parent(cursor, int(row['id']), for_update=True))
-                if amount_to_move > qty - reserved:
-                    return False, 'Wybierz konkretną rolkę ROL zamiast dzielić ilość przypisaną do rolek.', None
+                reserved = sum(
+                    int(item['ilosc_szt'])
+                    for item in PackagingSubrollRepository.list_active_by_parent(cursor, int(row['id']), for_update=True)
+                )
+                if reserved > 0 and amount_to_move > qty - reserved:
+                    loose_avail = max(0, int(round(qty - reserved)))
+                    if loose_avail > 0:
+                        return (
+                            False,
+                            f'Paleta-matka zawiera podrolki ROL (pula luzem: {loose_avail} szt). '
+                            'Zeskanuj konkretną rolkę ROL albo wydaj maksymalnie ilość z puli luzem.',
+                            None,
+                        )
+                    return (
+                        False,
+                        'Paleta-matka zawiera podrolki ROL (0 szt luzem). Zeskanuj konkretną rolkę ROL zamiast całej palety.',
+                        None,
+                    )
             if not is_split:
                 # Cała paleta przenoszona
                 cursor = conn.cursor()

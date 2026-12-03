@@ -25,7 +25,7 @@ def create_opakowanie():
         return (jsonify({'success': False, 'error': str(e)}), 500)
 
 @agro_warehouse_bp.route('/agro/api/opakowania', methods=['PUT'])
-@roles_required('admin')
+@roles_required('lider', 'admin')
 def edit_opakowanie():
     try:
         data = request.get_json()

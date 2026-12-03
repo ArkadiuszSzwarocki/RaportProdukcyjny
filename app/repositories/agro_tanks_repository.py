@@ -97,6 +97,7 @@ def _format_quantity_label(value):
     return f"{numeric:.2f}".rstrip('0').rstrip('.')
 
 class AgroTanksRepository:
+    @staticmethod
     def get_production_tanks():
             return {
                 'BB': list(BB_TANK_CODES),
@@ -105,12 +106,14 @@ class AgroTanksRepository:
                 'ALL': list(PRODUCTION_TANK_CODES),
             }
 
+    @staticmethod
     def normalize_production_tank(tank_code):
             normalized = _normalize_tank_code(tank_code)
             if not normalized:
                 return None
             return normalized if normalized in PRODUCTION_TANK_CODES else None
 
+    @staticmethod
     def get_production_moves(limit=100, linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -137,6 +140,7 @@ class AgroTanksRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def return_from_production(surowiec_id, ilosc, worker_login, plan_id=None, linia='Agro', komentarz=None, ruch_produkcja_id=None, lokalizacja=None):
             """Zwrot surowca ze stacji produkcyjnej na magazyn.
             
@@ -330,6 +334,7 @@ class AgroTanksRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_production_items_for_return(linia='Agro', limit=200):
             """Zwraca listę ruchów PRODUKCJA z informacją ile jeszcze nie zwrócono.
             
@@ -591,6 +596,7 @@ class AgroTanksRepository:
 
             return sorted(by_tank.values(), key=_tank_sort_key)
 
+    @staticmethod
     def get_production_tank_history(tank_code, limit=300, linia='Agro'):
             """Zwraca historię ruchów dla wskazanego zbiornika produkcyjnego."""
             table_surowce = get_table_name('magazyn_surowce', linia)
@@ -644,6 +650,7 @@ class AgroTanksRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def adjust_production_inventory(ruch_id, actual_qty, worker_login, linia='Agro', komentarz=None):
             """Korekta stanu surowca będącego w produkcji (BB/MZ/KO) dla wskazanego ruchu PRODUKCJA."""
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -719,6 +726,7 @@ class AgroTanksRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_current_running_plan(linia='Agro'):
             """Return current running production plan info for given line or None.
 
@@ -739,6 +747,7 @@ class AgroTanksRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_active_workowanie_plan(linia='Agro', target_date=None, plan_id=None, conn=None):
             """Helper to find specifically an active Workowanie plan."""
             own_conn = conn is None
@@ -795,6 +804,7 @@ class AgroTanksRepository:
                 if own_conn:
                     conn.close()
 
+    @staticmethod
     def get_finished_plans_of_day(linia='Agro', target_date=None, conn=None):
             """Helper to find finished Workowanie plans for a specific day."""
             own_conn = conn is None

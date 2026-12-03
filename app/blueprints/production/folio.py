@@ -278,3 +278,95 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
         flash(message, 'success' if ok else 'danger')
         return redirect(url_for('production.agro_folio_rozliczenie',
             plan_id=request.form.get('plan_id',type=int), data=request.form.get('data_planu')))
+
+    @production_bp.route('/agro/folio/walidacja', methods=['GET'])
+    @login_required
+    @roles_required('lider', 'masteradmin')
+    def agro_folio_walidacja():
+        """Strona walidacyjna rozliczania folii AGRO (pod zlecenie oraz historia wielokrotnego użycia rolki)."""
+        from app.services.folio.folio_validation_service import COMMENT_CATEGORIES, FoilValidationService
+
+        tab = request.args.get('tab', 'orders')
+        if tab not in ('orders', 'rolls'):
+            tab = 'orders'
+        date_from = request.args.get('date_from') or None
+        date_to = request.args.get('date_to') or None
+        status_filter = request.args.get('status', 'all')
+        query = request.args.get('q', '').strip()
+        roll_ref = request.args.get('roll', '').strip()
+        only_reused = request.args.get('only_reused') in ('1', 'true', 'on')
+
+        overview = FoilValidationService.get_validation_overview(
+            date_from=date_from,
+            date_to=date_to,
+            status_filter=status_filter,
+            query=query,
+        )
+        rolls_list = FoilValidationService.list_rolls_summary(
+            query=query if tab == 'rolls' else '',
+            only_reused=only_reused,
+        )
+        selected_roll = FoilValidationService.get_roll_lifecycle(roll_ref) if roll_ref else None
+        if selected_roll:
+            tab = 'rolls'
+
+        return render_template(
+            'agro_folio_walidacja.html',
+            tab=tab,
+            overview=overview,
+            rolls_list=rolls_list,
+            selected_roll=selected_roll,
+            roll_ref=roll_ref,
+            status_filter=status_filter,
+            query=query,
+            only_reused=only_reused,
+            comment_categories=COMMENT_CATEGORIES,
+            linia='AGRO',
+        )
+
+    @production_bp.route('/agro/folio/walidacja/comment', methods=['POST'])
+    @login_required
+    @roles_required('lider', 'masteradmin')
+    def agro_folio_walidacja_comment():
+        from app.services.folio.folio_validation_service import FoilValidationService
+
+        payload = request.get_json(silent=True) if request.is_json else request.form
+        ok, message = FoilValidationService.add_comment(
+            user_login=session.get('login', 'System'),
+            tresc=payload.get('tresc', ''),
+            kategoria=payload.get('kategoria', 'INNE'),
+            plan_id=int(payload['plan_id']) if str(payload.get('plan_id') or '').isdigit() else None,
+            link_id=int(payload['link_id']) if str(payload.get('link_id') or '').isdigit() else None,
+            opakowanie_id=int(payload['opakowanie_id']) if str(payload.get('opakowanie_id') or '').isdigit() else None,
+            sscc=payload.get('sscc') or None,
+        )
+        if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify(success=ok, message=message), 200 if ok else 400
+        flash(message, 'success' if ok else 'danger')
+        return redirect(request.form.get('return_url') or url_for('production.agro_folio_walidacja'))
+
+    @production_bp.route('/agro/folio/walidacja/status', methods=['POST'])
+    @login_required
+    @roles_required('lider', 'masteradmin')
+    def agro_folio_walidacja_status():
+        from app.services.folio.folio_validation_service import FoilValidationService
+
+        payload = request.get_json(silent=True) if request.is_json else request.form
+        scope_id_raw = str(payload.get('scope_id') or '')
+        if not scope_id_raw.isdigit():
+            if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify(success=False, message='Brak poprawnego scope_id.'), 400
+            flash('Brak poprawnego identyfikatora.', 'danger')
+            return redirect(url_for('production.agro_folio_walidacja'))
+
+        ok, message = FoilValidationService.set_verification_status(
+            scope_type=payload.get('scope_type', 'plan'),
+            scope_id=int(scope_id_raw),
+            status=payload.get('status', 'ZWERYFIKOWANE'),
+            user_login=session.get('login', 'System'),
+            notatka=payload.get('notatka', ''),
+        )
+        if request.is_json or request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify(success=ok, message=message), 200 if ok else 400
+        flash(message, 'success' if ok else 'danger')
+        return redirect(request.form.get('return_url') or url_for('production.agro_folio_walidacja'))

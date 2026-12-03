@@ -576,10 +576,12 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     flash(str(error), 'error')
                     return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
 
-            rzeczywista_waga = 0
-            if final_tonaz:
+            rzeczywista_waga = None
+            if final_tonaz is not None and str(final_tonaz).strip() != '':
                 try:
-                    rzeczywista_waga = int(float(final_tonaz.replace(',', '.')))
+                    parsed_waga = round(float(str(final_tonaz).strip().replace(',', '.')), 3)
+                    if parsed_waga >= 0:
+                        rzeczywista_waga = parsed_waga
                 except Exception:
                     pass
 
@@ -588,7 +590,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                 timing_update = "czas_pracy_sekundy=COALESCE(czas_pracy_sekundy,0)+CASE WHEN status='w toku' AND ostatnie_wznowienie IS NOT NULL THEN GREATEST(0,TIMESTAMPDIFF(SECOND,ostatnie_wznowienie,NOW())) ELSE 0 END, ostatnie_wznowienie=NULL, "
             sql = f"UPDATE {table_plan} SET {timing_update}status='zakonczone', real_stop=NOW()"
             params = []
-            if rzeczywista_waga > 0:
+            if rzeczywista_waga is not None and rzeczywista_waga >= 0:
                 sql += ', tonaz_rzeczywisty=%s'
                 params.append(rzeczywista_waga)
             if wyjasnienie:
@@ -689,13 +691,22 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
 
                 # Automatic 1:1 bag-to-label FIFO deduction from LP01
+                from app.decorators import _normalize_role
+                from app.core.hall_roles import worker_role
                 from app.services.folio.label_settlement_service import AgroLabelSettlementService
+
+                curr_role = _normalize_role(session.get('rola'))
+                can_override_labels = curr_role in ('lider', 'admin', 'masteradmin') or worker_role(curr_role) == 'lider'
+                override_requested = request.form.get('override_missing_labels') in ('1', 'true', 'on')
+                allow_label_shortfall = bool(can_override_labels and override_requested)
+
                 lbl_ok, lbl_error, _lbl_metrics = AgroLabelSettlementService.settle_order_labels(
                     cursor,
                     id,
                     session.get('login', 'System'),
                     plan_context=plan_label_ctx,
                     closing_counter=closing_counter,
+                    allow_shortfall=allow_label_shortfall,
                 )
                 if not lbl_ok:
                     conn.rollback()
@@ -704,6 +715,11 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         return jsonify({'success': False, 'message': lbl_error}), 400
                     flash(f'❌ {lbl_error}', 'error')
                     return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
+                if _lbl_metrics.get('override_shortfall'):
+                    audit_log(
+                        'Zamknięcie zlecenia mimo braku etykiet LP01',
+                        f"ID={id}, etykieta={_lbl_metrics.get('label_name')}, brak={_lbl_metrics.get('deficit_szt')} szt., rozliczono={_lbl_metrics.get('settled_szt')} szt.",
+                    )
 
                 manual_damaged = 0
                 if uszkodzone_worki:
@@ -896,6 +912,11 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             foil_coverage = FolioQueries.get_order_close_foil_preview(id, active_rolls=active_rolls_to_close)
             label_coverage = AgroLabelQueries.get_order_close_label_preview(id, active_rolls=active_rolls_to_close)
 
+        from app.decorators import _normalize_role
+        from app.core.hall_roles import worker_role
+        curr_role = _normalize_role(session.get('rola'))
+        can_override_close = curr_role in ('lider', 'admin', 'masteradmin') or worker_role(curr_role) == 'lider'
+
         return render_template(
             'koniec_zlecenie.html',
             id=id,
@@ -906,6 +927,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             active_rolls_to_close=active_rolls_to_close,
             foil_coverage=foil_coverage,
             label_coverage=label_coverage,
+            can_override_close=can_override_close,
             linia=linia,
             unused_buckets=unused_buckets,
             dumped_buckets_count=dumped_buckets_count

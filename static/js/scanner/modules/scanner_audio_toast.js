@@ -75,6 +75,7 @@ function showToast(msg, type) {
   playBeep(type);
   const container = document.getElementById('toast-container');
   if (!container) return;
+  if (container.parentElement !== document.body) document.body.appendChild(container);
 
   const el = document.createElement('div');
   el.className = 'toast-msg';

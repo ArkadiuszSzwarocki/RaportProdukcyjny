@@ -1,0 +1,486 @@
+{% extends "layout.html" %}
+{% block title %}Walidacja rozliczania folii AGRO{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/agro_folio_walidacja.css') }}?v={{ static_version }}">
+
+<div class="fv-page">
+  <div class="fv-header">
+    <div>
+      <h1 class="fv-title">Walidacja rozliczania folii AGRO</h1>
+      <p class="fv-subtitle">
+        Kontrola od założenia do zdjęcia rolki (szt. + kg) · liczniki MQTT, skany folii, potwierdzenia przy założeniu oraz korekty inwentaryzacyjne.
+        Tolerancja OK: ±{{ overview.tolerance_szt }} szt. / ±{{ overview.tolerance_pct }}%.
+      </p>
+    </div>
+    <div>
+      <a href="{{ url_for('production.agro_folio_rozliczenie') }}" class="fv-btn fv-btn-outline">Rozliczenie bieżące</a>
+    </div>
+  </div>
+
+  <div class="fv-tabs">
+    <a href="{{ url_for('production.agro_folio_walidacja', tab='orders', date_from=overview.date_from, date_to=overview.date_to, status=status_filter, q=query) }}"
+       class="fv-tab {% if tab == 'orders' %}active{% endif %}">
+      Walidacja pod zlecenie ({{ overview.kpi.total_orders }})
+    </a>
+    <a href="{{ url_for('production.agro_folio_walidacja', tab='rolls', q=query, only_reused='1' if only_reused else '0') }}"
+       class="fv-tab {% if tab == 'rolls' %}active{% endif %}">
+      Historia rolki / wielokrotne użycia ({{ rolls_list|length }})
+    </a>
+  </div>
+
+  {% if tab == 'orders' %}
+  <div class="fv-kpi-grid">
+    <div class="fv-kpi">
+      <div class="fv-kpi-label">Zlecenia w okresie</div>
+      <div class="fv-kpi-val">{{ overview.kpi.total_orders }}</div>
+      <div class="fv-kpi-sub">Zweryfikowane: {{ overview.kpi.verified_count }}</div>
+    </div>
+    <div class="fv-kpi">
+      <div class="fv-kpi-label">Status OK</div>
+      <div class="fv-kpi-val" style="color:#16a34a;">{{ overview.kpi.ok_count }}</div>
+      <div class="fv-kpi-sub">W tolerancji ±{{ overview.tolerance_szt }} szt. / ±{{ overview.tolerance_pct }}%</div>
+    </div>
+    <div class="fv-kpi">
+      <div class="fv-kpi-label">Ostrzeżenia / Błędy</div>
+      <div class="fv-kpi-val" style="color:#dc2626;">{{ overview.kpi.warn_count }} / {{ overview.kpi.error_count }}</div>
+      <div class="fv-kpi-sub">Żółte / Czerwone</div>
+    </div>
+    <div class="fv-kpi">
+      <div class="fv-kpi-label">Zużycie MQTT</div>
+      <div class="fv-kpi-val">{{ overview.kpi.total_mqtt_szt }} szt.</div>
+      <div class="fv-kpi-sub">{{ '%.2f'|format(overview.kpi.total_mqtt_kg) }} kg</div>
+    </div>
+    <div class="fv-kpi">
+      <div class="fv-kpi-label">Łączna rozbieżność folii</div>
+      <div class="fv-kpi-val">{{ '%+d'|format(overview.kpi.total_strata_szt) }} szt.</div>
+      <div class="fv-kpi-sub">{{ '%+.2f'|format(overview.kpi.total_strata_kg) }} kg</div>
+    </div>
+  </div>
+
+  <form method="get" action="{{ url_for('production.agro_folio_walidacja') }}" class="fv-filters">
+    <input type="hidden" name="tab" value="orders">
+    <div class="fv-filter-group">
+      <label for="fvDateFrom">Od daty</label>
+      <input id="fvDateFrom" type="date" name="date_from" value="{{ overview.date_from }}">
+    </div>
+    <div class="fv-filter-group">
+      <label for="fvDateTo">Do daty</label>
+      <input id="fvDateTo" type="date" name="date_to" value="{{ overview.date_to }}">
+    </div>
+    <div class="fv-filter-group">
+      <label for="fvStatus">Status</label>
+      <select id="fvStatus" name="status">
+        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Wszystkie</option>
+        <option value="issues" {% if status_filter == 'issues' %}selected{% endif %}>Tylko rozbieżności / ostrzeżenia</option>
+        <option value="error" {% if status_filter == 'error' %}selected{% endif %}>Tylko błędy (czerwone)</option>
+        <option value="warn" {% if status_filter == 'warn' %}selected{% endif %}>Tylko ostrzeżenia (żółte)</option>
+        <option value="ok" {% if status_filter == 'ok' %}selected{% endif %}>Tylko OK (zielone)</option>
+        <option value="unverified" {% if status_filter == 'unverified' %}selected{% endif %}>Niezweryfikowane</option>
+        <option value="verified" {% if status_filter == 'verified' %}selected{% endif %}>Zweryfikowane</option>
+      </select>
+    </div>
+    <div class="fv-filter-group" style="flex:1;min-width:200px;">
+      <label for="fvSearch">Szukaj (nr zlecenia, produkt, folia, SSCC)</label>
+      <input id="fvSearch" type="text" name="q" value="{{ query }}" placeholder="np. 1420, Mleko, OPK...">
+    </div>
+    <button type="submit" class="fv-btn fv-btn-primary">Filtruj</button>
+  </form>
+
+  {% if not overview.orders %}
+    <div class="fv-kpi" style="text-align:center;padding:32px;color:#64748b;">
+      Brak zleceń Workowania AGRO spełniających wybrane kryteria.
+    </div>
+  {% endif %}
+
+  {% for o in overview.orders %}
+  <div class="fv-order-card status-{{ o.validation_status }}" id="order-card-{{ o.plan_id }}">
+    <div class="fv-order-summary" onclick="document.getElementById('order-card-{{ o.plan_id }}').classList.toggle('open')">
+      <div>
+        <div class="fv-metric-main">#{{ o.plan_id }} · {{ o.produkt }}</div>
+        <div class="fv-metric-kg">{{ o.data_planu }} · {{ o.wymagana_folia or 'Brak przypisanej folii' }} ({{ o.status_planu }})</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">MQTT</div>
+        <div class="fv-metric-main">{{ o.mqtt_szt if o.mqtt_szt else o.order_mqtt_szt }} szt.</div>
+        <div class="fv-metric-kg">
+          {% if o.mqtt_kg is not none %}{{ '%.2f'|format(o.mqtt_kg) }} kg{% elif o.order_mqtt_kg is not none %}{{ '%.2f'|format(o.order_mqtt_kg) }} kg{% else %}brak przelicznika{% endif %}
+        </div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Folia fizycznie</div>
+        <div class="fv-metric-main">{{ o.fiz_szt }} szt.</div>
+        <div class="fv-metric-kg">{% if o.fiz_kg is not none %}{{ '%.2f'|format(o.fiz_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Palety (worki)</div>
+        <div class="fv-metric-main">{{ o.palety_worki_szt }} szt. ({{ o.palety_count }} pal.)</div>
+        <div class="fv-metric-kg">{% if o.palety_worki_kg is not none %}{{ '%.2f'|format(o.palety_worki_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Strata / Rozbieżność</div>
+        <div class="fv-metric-main">{{ '%+d'|format(o.strata_szt) }} szt. ({{ '%.1f'|format(o.strata_pct) }}%)</div>
+        <div class="fv-metric-kg">{% if o.strata_kg is not none %}{{ '%+.2f'|format(o.strata_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div style="text-align:right;">
+        {% if o.is_verified %}
+          <span class="fv-badge fv-badge-verified">✓ Zweryfikowano</span>
+        {% endif %}
+        {% for level, label in o.flags %}
+          <span class="fv-badge fv-badge-{{ level }}">{{ label }}</span>
+        {% endfor %}
+        {% if o.comments %}
+          <span class="fv-badge fv-badge-info">💬 {{ o.comments|length }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="fv-order-details">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div style="font-size:0.86rem;color:#334155;">
+          <strong>Licznik zlecenia MQTT:</strong>
+          {{ o.plan_start_counter if o.plan_start_counter is not none else '—' }} → {{ o.plan_stop_counter if o.plan_stop_counter is not none else '—' }}
+          ({{ o.order_mqtt_szt }} szt.)
+          {% if o.waga_worka_kg %} · Przelicznik: <strong>{{ '%.4f'|format(o.waga_worka_kg) }} kg/szt.</strong>{% endif %}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <form method="post" action="{{ url_for('production.agro_folio_walidacja_status') }}" style="display:inline;">
+            <input type="hidden" name="scope_type" value="plan">
+            <input type="hidden" name="scope_id" value="{{ o.plan_id }}">
+            <input type="hidden" name="status" value="{{ 'COFNIJ' if o.is_verified else 'ZWERYFIKOWANE' }}">
+            <input type="hidden" name="return_url" value="{{ request.full_path }}">
+            <button type="submit" class="fv-btn {{ 'fv-btn-outline' if o.is_verified else 'fv-btn-ok' }}">
+              {{ 'Cofnij weryfikację' if o.is_verified else '✓ Oznacz jako zweryfikowane' }}
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {% if o.cycles %}
+      <div style="overflow-x:auto;">
+        <table class="fv-table">
+          <thead>
+            <tr>
+              <th>Rolka (SSCC) / Użycie</th>
+              <th>Założenie → Zdjęcie</th>
+              <th>Stan start (szt / kg)</th>
+              <th>Potwierdzenie (Wariant B)</th>
+              <th>Licznik MQTT</th>
+              <th>Pozostało (szt / kg)</th>
+              <th>Rozbieżność (szt / kg)</th>
+              <th>Flagi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in o.cycles %}
+            <tr>
+              <td>
+                {% if c.opakowanie_id %}
+                  <a href="{{ url_for('production.agro_folio_walidacja', tab='rolls', roll=c.opakowanie_id) }}" style="font-weight:700;color:#2563eb;text-decoration:none;">
+                    {{ c.sscc or ('ID-' ~ c.opakowanie_id) }}
+                  </a>
+                {% else %}
+                  <strong>{{ c.sscc or '—' }}</strong>
+                {% endif %}
+                <div class="fv-metric-kg">{{ c.nazwa }} · Użycie {{ c.use_idx }}/{{ c.use_total }}</div>
+              </td>
+              <td>
+                <div>{{ c.mount_at or '—' }} {% if c.mount_by %}<span class="fv-metric-kg">({{ c.mount_by }})</span>{% endif %}</div>
+                <div>
+                  {% if c.close_at %}
+                    {{ c.close_at }} {% if c.close_by %}<span class="fv-metric-kg">({{ c.close_by }})</span>{% endif %}
+                  {% elif c.is_prepared %}
+                    <span class="fv-badge fv-badge-info">Przygotowana</span>
+                  {% else %}
+                    <span class="fv-badge fv-badge-warn">Na maszynie (w toku)</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                <div class="fv-metric-main">{{ c.stan_start_szt }} szt.</div>
+                <div class="fv-metric-kg">{% if c.stan_start_kg is not none %}{{ '%.2f'|format(c.stan_start_kg) }} kg{% else %}—{% endif %}</div>
+              </td>
+              <td>
+                {% if c.confirmation %}
+                  <div class="fv-metric-main">{{ c.confirmation.potwierdzone_szt }} szt.
+                    {% if c.confirmation.roznica_szt != 0 %}
+                      <span class="fv-badge fv-badge-warn">{{ '%+d'|format(c.confirmation.roznica_szt) }} szt.</span>
+                    {% else %}
+                      <span class="fv-badge fv-badge-ok">OK</span>
+                    {% endif %}
+                  </div>
+                  <div class="fv-metric-kg">
+                    {% if c.confirmation.potwierdzone_kg is not none %}{{ '%.2f'|format(c.confirmation.potwierdzone_kg) }} kg{% endif %}
+                    · {{ c.confirmation.autor_login }}
+                  </div>
+                {% else %}
+                  <span class="fv-metric-kg">—</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="fv-metric-main">{{ c.mqtt_szt }} szt.</div>
+                <div class="fv-metric-kg">
+                  {{ c.licznik_start if c.licznik_start is not none else '—' }} → {{ c.licznik_stop if c.licznik_stop is not none else '—' }}
+                  {% if c.mqtt_kg is not none %} · {{ '%.2f'|format(c.mqtt_kg) }} kg{% endif %}
+                </div>
+              </td>
+              <td>
+                <div class="fv-metric-main">{{ c.pozostalo_szt }} szt.</div>
+                <div class="fv-metric-kg">
+                  {% if c.pozostalo_kg is not none %}{{ '%.2f'|format(c.pozostalo_kg) }} kg{% endif %}
+                  {% if c.lokalizacja_zwrotu %} · {{ c.lokalizacja_zwrotu }}{% endif %}
+                </div>
+              </td>
+              <td>
+                <div class="fv-metric-main">{{ '%+d'|format(c.strata_szt) }} szt. ({{ '%.1f'|format(c.strata_pct) }}%)</div>
+                <div class="fv-metric-kg">{% if c.strata_kg is not none %}{{ '%+.2f'|format(c.strata_kg) }} kg{% else %}—{% endif %}</div>
+              </td>
+              <td>
+                {% for lvl, txt in c.flags %}
+                  <span class="fv-badge fv-badge-{{ lvl }}">{{ txt }}</span>
+                {% endfor %}
+                {% if not c.flags %}
+                  <span class="fv-badge fv-badge-ok">OK</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <div class="fv-metric-kg" style="padding:8px 0;">Brak zeskanowanych rolek dla tego zlecenia.</div>
+      {% endif %}
+
+      <div class="fv-comments-box">
+        <div style="font-weight:700;font-size:0.88rem;color:#0f172a;margin-bottom:6px;">Komentarze walidacyjne ({{ o.comments|length }})</div>
+        {% for cm in o.comments %}
+          <div class="fv-comment-item">
+            <span class="fv-badge fv-badge-info">{{ cm.kategoria }}</span>
+            <strong>{{ cm.autor_login }}</strong>
+            <span class="fv-metric-kg">{{ cm.created_at }}</span>
+            <div>{{ cm.tresc }}</div>
+          </div>
+        {% endfor %}
+        <form method="post" action="{{ url_for('production.agro_folio_walidacja_comment') }}" class="fv-comment-form">
+          <input type="hidden" name="plan_id" value="{{ o.plan_id }}">
+          <input type="hidden" name="return_url" value="{{ request.full_path }}">
+          <select name="kategoria">
+            {% for code, label in comment_categories %}
+              <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="tresc" required minlength="2" placeholder="Dodaj komentarz do zlecenia #{{ o.plan_id }}...">
+          <button type="submit" class="fv-btn fv-btn-primary">Zapisz komentarz</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  {% else %}
+  {# Zakładka B: Historia rolki (SSCC) przez wiele tygodni #}
+  <form method="get" action="{{ url_for('production.agro_folio_walidacja') }}" class="fv-filters">
+    <input type="hidden" name="tab" value="rolls">
+    <div class="fv-filter-group" style="flex:1;min-width:220px;">
+      <label for="fvRollSearch">Szukaj rolki (SSCC, nazwa folii, ID)</label>
+      <input id="fvRollSearch" type="text" name="q" value="{{ query }}" placeholder="np. OPK..., Mleko 20kg">
+    </div>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;font-weight:600;padding-bottom:8px;cursor:pointer;">
+      <input type="checkbox" name="only_reused" value="1" {% if only_reused %}checked{% endif %}>
+      Tylko rolki używane wielokrotnie (2+ razy)
+    </label>
+    <button type="submit" class="fv-btn fv-btn-primary">Szukaj</button>
+  </form>
+
+  {% if selected_roll %}
+  <div class="fv-order-card status-{{ 'error' if selected_roll.continuity_gaps > 0 else 'ok' }} open" style="margin-bottom:20px;">
+    <div class="fv-order-summary" style="cursor:default;">
+      <div>
+        <div class="fv-metric-main">Rolka: {{ selected_roll.sscc or ('ID-' ~ selected_roll.opakowanie_id) }}</div>
+        <div class="fv-metric-kg">{{ selected_roll.nazwa }} · Lokalizacja: {{ selected_roll.lokalizacja or '—' }} · Użyć: {{ selected_roll.uses_count }}</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Stan początkowy</div>
+        <div class="fv-metric-main">{{ selected_roll.initial_szt }} szt.</div>
+        <div class="fv-metric-kg">{% if selected_roll.initial_kg is not none %}{{ '%.2f'|format(selected_roll.initial_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Zużycie MQTT (łącznie)</div>
+        <div class="fv-metric-main">{{ selected_roll.total_mqtt_szt }} szt.</div>
+        <div class="fv-metric-kg">{% if selected_roll.total_mqtt_kg is not none %}{{ '%.2f'|format(selected_roll.total_mqtt_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Strata prod. / Inw.</div>
+        <div class="fv-metric-main">{{ '%+d'|format(selected_roll.total_prod_loss_szt) }} / {{ '%+d'|format(selected_roll.total_inw_delta_szt) }} szt.</div>
+        <div class="fv-metric-kg">
+          {% if selected_roll.total_prod_loss_kg is not none %}{{ '%+.2f'|format(selected_roll.total_prod_loss_kg) }} kg{% endif %}
+          {% if selected_roll.total_inw_delta_kg is not none %} / {{ '%+.2f'|format(selected_roll.total_inw_delta_kg) }} kg{% endif %}
+        </div>
+      </div>
+      <div>
+        <div class="fv-kpi-label">Stan bieżący</div>
+        <div class="fv-metric-main">{{ selected_roll.current_szt }} szt.</div>
+        <div class="fv-metric-kg">{% if selected_roll.current_kg is not none %}{{ '%.2f'|format(selected_roll.current_kg) }} kg{% else %}—{% endif %}</div>
+      </div>
+      <div style="text-align:right;">
+        {% if selected_roll.continuity_gaps > 0 %}
+          <span class="fv-badge fv-badge-error">Luki ciągłości: {{ selected_roll.continuity_gaps }}</span>
+        {% else %}
+          <span class="fv-badge fv-badge-ok">Ciągłość OK</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="fv-order-details" style="display:block;">
+      <div style="overflow-x:auto;">
+        <table class="fv-table">
+          <thead>
+            <tr>
+              <th>Zdarzenie / Zlecenie</th>
+              <th>Daty (przerwa)</th>
+              <th>Ciągłość stanu</th>
+              <th>Start (szt / kg)</th>
+              <th>MQTT (szt / kg)</th>
+              <th>Po zdarzeniu (szt / kg)</th>
+              <th>Różnica / Strata</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in selected_roll.timeline %}
+              {% if ev.kind == 'inventory' %}
+              <tr class="fv-timeline-inv">
+                <td><span class="fv-badge fv-badge-info">{{ ev.typ_ruchu }}</span> {{ ev.uwagi }}</td>
+                <td>{{ ev.date }} · {{ ev.user }}</td>
+                <td><span class="fv-badge fv-badge-info">Inwentaryzacja</span></td>
+                <td>{{ ev.before_szt }} szt. {% if ev.before_kg is not none %}<div class="fv-metric-kg">{{ '%.2f'|format(ev.before_kg) }} kg</div>{% endif %}</td>
+                <td>—</td>
+                <td>{{ ev.after_szt }} szt. {% if ev.after_kg is not none %}<div class="fv-metric-kg">{{ '%.2f'|format(ev.after_kg) }} kg</div>{% endif %}</td>
+                <td><strong>{{ '%+d'|format(ev.delta_szt) }} szt.</strong> {% if ev.delta_kg is not none %}<div class="fv-metric-kg">{{ '%+.2f'|format(ev.delta_kg) }} kg</div>{% endif %}</td>
+              </tr>
+              {% else %}
+              <tr>
+                <td>
+                  <strong>Użycie #{{ ev.use_idx }}</strong> · Zlecenie #{{ ev.plan_id }}
+                  <div class="fv-metric-kg">{{ ev.produkt }} ({{ ev.data_planu }})</div>
+                </td>
+                <td>
+                  {{ ev.mount_at }} → {{ ev.close_at or 'w toku' }}
+                  {% if ev.gap_days is not none %}<div class="fv-metric-kg">Przerwa: {{ ev.gap_days }} dni</div>{% endif %}
+                </td>
+                <td>
+                  {% if ev.continuity_status == 'first' %}
+                    <span class="fv-badge fv-badge-info">Start rolki</span>
+                  {% elif ev.continuity_status == 'ok' %}
+                    <span class="fv-badge fv-badge-ok">Ciągłość OK</span>
+                  {% elif ev.continuity_status == 'inw_explained' %}
+                    <span class="fv-badge fv-badge-info">Wyjaśnione INW</span>
+                  {% else %}
+                    <span class="fv-badge fv-badge-error">Luka: {{ '%+d'|format(ev.continuity_delta_szt) }} szt.</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {{ ev.stan_start_szt }} szt.
+                  {% if ev.stan_start_kg is not none %}<div class="fv-metric-kg">{{ '%.2f'|format(ev.stan_start_kg) }} kg</div>{% endif %}
+                  {% if ev.confirmation %}
+                    <div class="fv-metric-kg">Potw.: {{ ev.confirmation.potwierdzone_szt }} szt. ({{ '%+d'|format(ev.confirmation.roznica_szt) }})</div>
+                  {% endif %}
+                </td>
+                <td>
+                  {{ ev.mqtt_szt }} szt.
+                  <div class="fv-metric-kg">{{ ev.licznik_start }} → {{ ev.licznik_stop }}{% if ev.mqtt_kg is not none %} · {{ '%.2f'|format(ev.mqtt_kg) }} kg{% endif %}</div>
+                </td>
+                <td>
+                  {{ ev.pozostalo_szt }} szt.
+                  {% if ev.pozostalo_kg is not none %}<div class="fv-metric-kg">{{ '%.2f'|format(ev.pozostalo_kg) }} kg</div>{% endif %}
+                </td>
+                <td>
+                  <strong>{{ '%+d'|format(ev.strata_szt) }} szt.</strong>
+                  {% if ev.strata_kg is not none %}<div class="fv-metric-kg">{{ '%+.2f'|format(ev.strata_kg) }} kg</div>{% endif %}
+                </td>
+              </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="fv-comments-box">
+        <div style="font-weight:700;font-size:0.88rem;color:#0f172a;margin-bottom:6px;">Komentarze do rolki ({{ selected_roll.comments|length }})</div>
+        {% for cm in selected_roll.comments %}
+          <div class="fv-comment-item">
+            <span class="fv-badge fv-badge-info">{{ cm.kategoria }}</span>
+            <strong>{{ cm.autor_login }}</strong>
+            <span class="fv-metric-kg">{{ cm.created_at }}</span>
+            <div>{{ cm.tresc }}</div>
+          </div>
+        {% endfor %}
+        <form method="post" action="{{ url_for('production.agro_folio_walidacja_comment') }}" class="fv-comment-form">
+          <input type="hidden" name="opakowanie_id" value="{{ selected_roll.opakowanie_id }}">
+          <input type="hidden" name="sscc" value="{{ selected_roll.sscc }}">
+          <input type="hidden" name="return_url" value="{{ request.full_path }}">
+          <select name="kategoria">
+            {% for code, label in comment_categories %}
+              <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="tresc" required minlength="2" placeholder="Dodaj komentarz do rolki {{ selected_roll.sscc }}...">
+          <button type="submit" class="fv-btn fv-btn-primary">Zapisz komentarz</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div style="overflow-x:auto;">
+    <table class="fv-table">
+      <thead>
+        <tr>
+          <th>SSCC / ID</th>
+          <th>Nazwa folii</th>
+          <th>Liczba użyć</th>
+          <th>Pierwsze → Ostatnie użycie</th>
+          <th>Stan bieżący (szt / kg)</th>
+          <th>Lokalizacja</th>
+          <th>Inwentaryzacje</th>
+          <th>Akcja</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rl in rolls_list %}
+        <tr>
+          <td><strong>{{ rl.sscc }}</strong></td>
+          <td>{{ rl.nazwa }}</td>
+          <td>
+            <span class="fv-badge {{ 'fv-badge-info' if rl.uses_count >= 2 else 'fv-badge-ok' }}">{{ rl.uses_count }}x</span>
+          </td>
+          <td>{{ rl.first_use }} → {{ rl.last_use }}</td>
+          <td>
+            {{ rl.current_stock_szt }} szt.
+            {% if rl.current_stock_kg is not none %}<span class="fv-metric-kg">({{ '%.2f'|format(rl.current_stock_kg) }} kg)</span>{% endif %}
+          </td>
+          <td>{{ rl.lokalizacja or '—' }}</td>
+          <td>
+            {% if rl.inw_count > 0 %}
+              <span class="fv-badge fv-badge-info">INW ({{ rl.inw_count }})</span>
+            {% else %}
+              <span class="fv-metric-kg">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{{ url_for('production.agro_folio_walidacja', tab='rolls', roll=rl.opakowanie_id, q=query, only_reused='1' if only_reused else '0') }}"
+               class="fv-btn fv-btn-outline" style="padding:4px 10px;font-size:0.8rem;">
+              Oś czasu
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not rolls_list %}
+        <tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Brak rolek spełniających kryteria.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

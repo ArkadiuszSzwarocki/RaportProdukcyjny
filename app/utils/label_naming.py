@@ -1,3 +1,4 @@
+# cspell:words biala zolta brazowa zoltym brazowym
 """Canonical naming and classification helpers for AGRO bag labels."""
 from __future__ import annotations
 
@@ -5,6 +6,27 @@ import re
 
 _LABEL_PREFIX_RE = re.compile(r'^etykiet[ay]?\s*[-:]?\s*', re.IGNORECASE)
 _WHITESPACE_RE = re.compile(r'\s+')
+_STRIPE_COLOR_ALIASES = {
+    'biala': 'biała',
+    'zolta': 'żółta',
+    'brazowa': 'brązowa',
+    'biała z paskiem czerwonym': 'czerwona',
+    'biala z paskiem czerwonym': 'czerwona',
+    'biała z paskiem żółtym': 'żółta',
+    'biala z paskiem zoltym': 'żółta',
+    'biała z paskiem zoltym': 'żółta',
+    'biała z paskiem brązowym': 'brązowa',
+    'biala z paskiem brazowym': 'brązowa',
+    'biała z paskiem brazowym': 'brązowa',
+    'biała z paskiem fioletowym': 'fioletowa',
+    'biala z paskiem fioletowym': 'fioletowa',
+    'biała z paskiem zielonym': 'zielona',
+    'biala z paskiem zielonym': 'zielona',
+    'biała z paskiem niebieskim': 'niebieska',
+    'biala z paskiem niebieskim': 'niebieska',
+    'biała z paskiem czarnym': 'czarna',
+    'biala z paskiem czarnym': 'czarna',
+}
 
 
 def is_label_packaging(name: str | None, packaging_type: str | None = None) -> bool:
@@ -20,8 +42,8 @@ def normalize_label_key(name: str | None) -> str:
     if not cleaned:
         return ''
     stripped = _LABEL_PREFIX_RE.sub('', cleaned).strip()
-    target = stripped if stripped else cleaned
-    return target.lower()
+    target = (stripped if stripped else cleaned).lower()
+    return _STRIPE_COLOR_ALIASES.get(target, target)
 
 
 def format_label_display_name(name: str | None) -> str:

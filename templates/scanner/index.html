@@ -1,9 +1,9 @@
 {% extends "includes/scanner_layout.html" %}
 
 {% block scanner_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner.css') }}?v=20261128_toast_close">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner.css') }}?v=20261202_toast_zindex">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/scanner/scanner_components.css') }}?v=20261128_lp01_dialog">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/packaging_subrolls.css') }}?v=20261201_multi_roll">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/packaging_subrolls.css') }}?v=20261202_scanned_roll_card">
 <link rel="stylesheet"
   href="{{ url_for('static', filename='css/scanner/high_bay_camera_scanner.css') }}?v=20260822_2135">
 {% endblock %}
@@ -27,6 +27,7 @@
 {% block scanner_content %}
 <div class="scanner-wrap scn-main-wrap">
   {% include "scanner/partials/_scan_box.html" %}
+  <div id="scannedSubrollCard" class="scanned-subroll-card is-hidden" role="region" aria-label="Zeskanowana rolka"></div>
   {% include "scanner/partials/_pallet_card.html" %}
   {% include "scanner/partials/_station_card.html" %}
 </div>
