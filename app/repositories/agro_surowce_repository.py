@@ -84,6 +84,7 @@ def _format_quantity_label(value):
     return f"{numeric:.2f}".rstrip('0').rstrip('.')
 
 class AgroSurowceRepository:
+    @staticmethod
     def get_inventory(linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             conn = get_db_connection()
@@ -96,6 +97,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_inventory_grouped(linia='Agro', pkg_form=None):
             """Return inventory grouped by material name.
             pkg_form: 'bags' or 'big_bag'
@@ -139,6 +141,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_inventory_by_location(linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             conn = get_db_connection()
@@ -170,6 +173,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_history(limit=100, status=None, linia='Agro', data=None, plan_id=None):
             """Return movement history with optional filters.
 
@@ -216,6 +220,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_dictionary():
             conn = get_db_connection()
             try:
@@ -225,6 +230,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_occupied_locations(linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             conn = get_db_connection()
@@ -235,6 +241,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_suggested_location(nazwa, linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             conn = get_db_connection()
@@ -276,6 +283,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def add_delivery(nazwa, ilosc, author_login, linia='Agro', komentarz=None, nr_partii=None, data_produkcji=None, data_przydatnosci=None, pkg_form='bags'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -298,6 +306,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def edit_delivery(ruch_id, nazwa=None, ilosc=None, komentarz=None):
             table_ruch = get_table_name('magazyn_ruch', 'Agro')
             conn = get_db_connection()
@@ -332,6 +341,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def delete_delivery(ruch_id):
             table_ruch = get_table_name('magazyn_ruch', 'Agro')
             conn = get_db_connection()
@@ -347,6 +357,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def confirm_delivery(ruch_id, worker_login, linia='Agro', lokalizacja=None, nr_partii=None, data_produkcji=None, data_przydatnosci=None):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -409,52 +420,85 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def use_for_production(surowiec_id, ilosc, worker_login, plan_id=None, linia='Agro', komentarz=None, zbiornik=None):
+            import math
+            try:
+                qty_to_use = float(ilosc)
+            except (TypeError, ValueError):
+                return False
+            if not math.isfinite(qty_to_use) or qty_to_use <= 0:
+                return False
+
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
-                
-                # Normalize tank code for lokalizacja field
                 raw_zbiornik = _normalize_tank_code(zbiornik)
                 zbiornik_val = AgroTanksRepository.normalize_production_tank(raw_zbiornik) or raw_zbiornik
-                
-                # Update stock AND lokalizacja (move from warehouse to production tank)
-                cursor.execute(
-                    f"UPDATE {table_surowce} SET stan_magazynowy = stan_magazynowy - %s, lokalizacja = %s WHERE id = %s", 
-                    (ilosc, zbiornik_val, surowiec_id)
-                )
-                
-                # Get new level for audit
-                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s", (surowiec_id,))
-                stan_po = cursor.fetchone()[0]
-                
-                # Get material name for movement record
-                cursor.execute(f"SELECT nazwa, lokalizacja FROM {table_surowce} WHERE id = %s", (surowiec_id,))
-                s_row = cursor.fetchone()
-                s_name = s_row[0] if s_row else 'surowiec'
-                s_loc = s_row[1] if s_row else None
 
-                # Add movement record
+                # Lock source pallet row BEFORE reading source location & stock
+                cursor.execute(
+                    f"SELECT nazwa, lokalizacja, stan_magazynowy, nr_palety FROM {table_surowce} WHERE id = %s FOR UPDATE",
+                    (surowiec_id,),
+                )
+                s_row = cursor.fetchone()
+                if not s_row:
+                    conn.rollback()
+                    return False
+
+                s_name = s_row[0] or 'surowiec'
+                source_loc = s_row[1]
+                current_stock = float(s_row[2] or 0.0)
+                nr_palety = s_row[3]
+
+                if qty_to_use > current_stock + 1e-6:
+                    conn.rollback()
+                    return False
+
+                stan_po = round(max(0.0, current_stock - qty_to_use), 3)
+                if stan_po <= 0.0009:
+                    stan_po = 0.0
+                    # Entire pallet consumed -> move location to tank
+                    new_loc = zbiornik_val if zbiornik_val else source_loc
+                else:
+                    # Partial dosing -> remaining stock MUST stay on its warehouse rack!
+                    new_loc = source_loc
+
+                cursor.execute(
+                    f"UPDATE {table_surowce} SET stan_magazynowy = %s, lokalizacja = %s WHERE id = %s",
+                    (stan_po, new_loc, surowiec_id),
+                )
+
                 plan_id_val = int(plan_id) if plan_id not in (None, '', 0, '0') else None
+                now_dt = datetime.datetime.now()
                 cursor.execute(
                     f"INSERT INTO {table_ruch} (surowiec_id, surowiec_nazwa, typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, potwierdzil_login, potwierdzil_data, plan_id, komentarz, zbiornik) "
                     "VALUES (%s, %s, 'PRODUKCJA', %s, %s, 'POTWIERDZONE', %s, %s, %s, %s, %s, %s, %s)",
-                    (surowiec_id, s_name, -ilosc, stan_po, worker_login, datetime.datetime.now(), worker_login, datetime.datetime.now(), plan_id_val, komentarz, zbiornik_val)
+                    (surowiec_id, s_name, -qty_to_use, stan_po, worker_login, now_dt, worker_login, now_dt, plan_id_val, komentarz, zbiornik_val),
                 )
 
-                # Log to palety_historia
-                cursor.execute(
-                    "INSERT INTO palety_historia (paleta_id, linia, typ_palety, akcja, lokalizacja_zrodlowa, lokalizacja_docelowa, komentarz, user_login) VALUES (%s, %s, 'surowiec', 'WYDANIE_PROD', %s, %s, %s, %s)",
-                    (surowiec_id, linia, s_loc, zbiornik_val, f"Pobranie na produkcję ({ilosc} kg): {s_name}. Zbiornik: {zbiornik_val or '—'}", worker_login)
+                hist_comment = (
+                    f"Pobranie na produkcję ({qty_to_use} kg z {current_stock} kg, pozostało {stan_po} kg): "
+                    f"{s_name}. Zbiornik: {zbiornik_val or '—'}"
                 )
-                
+                cursor.execute(
+                    "INSERT INTO palety_historia (paleta_id, nr_palety, linia, typ_palety, akcja, lokalizacja_zrodlowa, lokalizacja_docelowa, komentarz, user_login) "
+                    "VALUES (%s, %s, %s, 'surowiec', 'WYDANIE_PROD', %s, %s, %s, %s)",
+                    (surowiec_id, nr_palety, linia, source_loc, zbiornik_val, hist_comment, worker_login),
+                )
+
                 conn.commit()
                 return True
+            except Exception as exc:
+                logger.exception("Error in use_for_production: %s", exc)
+                conn.rollback()
+                return False
             finally:
                 conn.close()
 
+    @staticmethod
     def issue_external(surowiec_id, ilosc, worker_login, linia='Agro', komentarz=None):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -472,36 +516,54 @@ class AgroSurowceRepository:
                 )
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 
+    @staticmethod
     def confirm_external_issue(ruch_id, worker_login, linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
-                cursor.execute(f"SELECT surowiec_id, ilosc, status FROM {table_ruch} WHERE id = %s", (ruch_id,))
+                cursor.execute(f"SELECT surowiec_id, ilosc, status FROM {table_ruch} WHERE id = %s FOR UPDATE", (ruch_id,))
                 row = cursor.fetchone()
-                if not row or row[2] != 'OCZEKUJACE': return False
-                
-                s_id, qty = row[0], row[1]
-                if not s_id:
-                    return False  # PRZYJECIE rows have no surowiec_id — use confirm_delivery instead
-                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = stan_magazynowy - %s WHERE id = %s", (qty, s_id))
-                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s", (s_id,))
-                result = cursor.fetchone()
-                stan_po = result[0] if result else 0
-                
+                if not row or row[2] != 'OCZEKUJACE':
+                    conn.rollback()
+                    return False
+
+                s_id, qty = row[0], float(row[1] or 0.0)
+                if not s_id or qty <= 0:
+                    conn.rollback()
+                    return False
+
+                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s FOR UPDATE", (s_id,))
+                s_row = cursor.fetchone()
+                if not s_row or float(s_row[0] or 0.0) < qty - 1e-6:
+                    conn.rollback()
+                    return False
+
+                stan_po = round(max(0.0, float(s_row[0] or 0.0) - qty), 3)
+                if stan_po <= 0.0009:
+                    stan_po = 0.0
+                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = %s WHERE id = %s", (stan_po, s_id))
+
                 cursor.execute(
                     f"UPDATE {table_ruch} SET status = 'POTWIERDZONE', potwierdzil_login = %s, potwierdzil_data = %s, ilosc_po = %s WHERE id = %s",
                     (worker_login, datetime.datetime.now(), stan_po, ruch_id)
                 )
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 
+    @staticmethod
     def adjust_inventory(surowiec_id, actual_qty, worker_login, linia='Agro', komentarz=None):
             """Korekta inwentaryzacyjna stanu palety surowca."""
             table_surowce = get_table_name('magazyn_surowce', linia)
@@ -509,56 +571,65 @@ class AgroSurowceRepository:
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
-                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s", (surowiec_id,))
+                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s FOR UPDATE", (surowiec_id,))
                 row = cursor.fetchone()
                 if not row:
+                    conn.rollback()
                     return False
-                
-                old_qty = row[0]
-                delta = actual_qty - old_qty
-                
-                # 1. Aktualizacja stanu
-                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = %s WHERE id = %s", (actual_qty, surowiec_id))
-                
-                # 2. Log ruchu
+
+                old_qty = float(row[0] or 0.0)
+                new_qty = round(max(0.0, float(actual_qty)), 3)
+                delta = round(new_qty - old_qty, 3)
+
+                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = %s WHERE id = %s", (new_qty, surowiec_id))
                 cursor.execute(
                     f"INSERT INTO {table_ruch} (surowiec_id, typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, komentarz) "
                     "VALUES (%s, 'INWENTARYZACJA', %s, %s, 'POTWIERDZONE', %s, %s, %s)",
-                    (surowiec_id, delta, actual_qty, worker_login, datetime.datetime.now(), komentarz or 'Korekta inwentaryzacyjna')
+                    (surowiec_id, delta, new_qty, worker_login, datetime.datetime.now(), komentarz or 'Korekta inwentaryzacyjna')
                 )
-                
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 
+    @staticmethod
     def issue_warehouse(surowiec_id, ilosc, worker_login, linia='Agro', komentarz=None):
             """Wydanie zewnętrzne lub likwidacja surowca (zdjęcie ze stanu bez produkcji)."""
+            qty = float(ilosc or 0.0)
+            if qty <= 0:
+                return False
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
             conn = get_db_connection()
             try:
                 cursor = conn.cursor()
-                
-                # 1. Zdjęcie ze stanu
-                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = stan_magazynowy - %s WHERE id = %s", (ilosc, surowiec_id))
-                
-                # 2. Pobranie nowego stanu
-                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s", (surowiec_id,))
-                stan_po = cursor.fetchone()[0]
-                
-                # 3. Log ruchu
+                cursor.execute(f"SELECT stan_magazynowy FROM {table_surowce} WHERE id = %s FOR UPDATE", (surowiec_id,))
+                row = cursor.fetchone()
+                if not row or float(row[0] or 0.0) < qty - 1e-6:
+                    conn.rollback()
+                    return False
+
+                stan_po = round(max(0.0, float(row[0] or 0.0) - qty), 3)
+                if stan_po <= 0.0009:
+                    stan_po = 0.0
+                cursor.execute(f"UPDATE {table_surowce} SET stan_magazynowy = %s WHERE id = %s", (stan_po, surowiec_id))
                 cursor.execute(
                     f"INSERT INTO {table_ruch} (surowiec_id, typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, komentarz) "
                     "VALUES (%s, 'WYDANIE_MAG', %s, %s, 'POTWIERDZONE', %s, %s, %s)",
-                    (surowiec_id, -ilosc, stan_po, worker_login, datetime.datetime.now(), komentarz or 'Wydanie z magazynu')
+                    (surowiec_id, -qty, stan_po, worker_login, datetime.datetime.now(), komentarz or 'Wydanie z magazynu')
                 )
-                
                 conn.commit()
                 return True
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 conn.close()
 
+    @staticmethod
     def get_warehouse_entries(limit=1000, linia='Agro', date_from=None, date_to=None):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)
@@ -592,6 +663,7 @@ class AgroSurowceRepository:
             finally:
                 conn.close()
 
+    @staticmethod
     def get_combined_report(limit=2000, linia='Agro', date_from=None, date_to=None):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)

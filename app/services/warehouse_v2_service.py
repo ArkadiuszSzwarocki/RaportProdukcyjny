@@ -591,27 +591,8 @@ class WarehouseV2Service:
     @staticmethod
     def rename_pallet(pallet_id, pallet_type, new_name, worker_login, linia='PSD'):
         """Zmienia nazwę produktu na palecie."""
-        conn = get_db_connection()
-        try:
-            cursor = conn.cursor()
-            if pallet_type == 'Surowiec':
-                table = get_table_name('magazyn_surowce', linia)
-            elif pallet_type == 'Opakowanie':
-                table = get_table_name('magazyn_opakowania', linia)
-            elif pallet_type == 'Dodatek':
-                table = 'magazyn_dodatki'
-            else:
-                return False, "Nie można zmienić nazwy wyrobu gotowego."
-
-            if pallet_type == 'Opakowanie':
-                from app.services.folio.stock_guards import require_no_history
-                cursor.execute(f'SELECT id FROM {table} WHERE id=%s FOR UPDATE',(pallet_id,))
-                require_no_history(cursor,pallet_id)
-            cursor.execute(f"UPDATE {table} SET nazwa = %s WHERE id = %s", (new_name, pallet_id))
-            conn.commit()
-            return True, "Nazwa zaktualizowana."
-        finally:
-            conn.close()
+        from app.services.warehouse_v2.pallet_modification_service import PalletModificationService
+        return PalletModificationService.rename_pallet(pallet_id, pallet_type, new_name, worker_login, linia=linia)
 
     @staticmethod
     def update_weight(pallet_id, pallet_type, new_weight, worker_login, linia='PSD', sscc=None):
@@ -622,54 +603,8 @@ class WarehouseV2Service:
     @staticmethod
     def return_pallet_to_raw(pallet_id, pallet_type, worker_login, linia='PSD'):
         """Zwraca paletę wyrobów gotowych (np. z czyszczenia) jako Surowiec."""
-        if pallet_type != 'Wyrób Gotowy':
-            return False, "Tylko wyroby gotowe można zwrócić jako surowiec."
-            
-        conn = get_db_connection()
-        try:
-            cursor = conn.cursor(dictionary=True)
-            table_pal = get_table_name('magazyn_palety', linia)
-            table_sur = get_table_name('magazyn_surowce', linia)
-            
-            # 1. Pobierz dane palety
-            cursor.execute(f"SELECT nazwa_produktu, waga_netto, numer_palety FROM {table_pal} WHERE id = %s", (pallet_id,))
-            pal = cursor.fetchone()
-            if not pal:
-                return False, "Paleta nie znaleziona."
-                
-            nazwa = pal['nazwa_produktu']
-            waga = pal['waga_netto']
-            nr_pal = pal['numer_palety']
-            
-            # 2. Wyzeruj wagę w wyrobach gotowych (archiwizacja)
-            cursor.execute(f"UPDATE {table_pal} SET waga_netto = 0 WHERE id = %s", (pallet_id,))
-            
-            # 3. Dodaj jako surowiec (lokalizacja OSIP dla zwrotów)
-            lokalizacja = 'OSIP' 
-            
-            cursor.execute(f"""
-                INSERT INTO {table_sur} (nazwa, stan_magazynowy, lokalizacja) 
-                VALUES (%s, %s, %s)
-                ON DUPLICATE KEY UPDATE stan_magazynowy = stan_magazynowy + VALUES(stan_magazynowy)
-            """, (nazwa, waga, lokalizacja))
-            
-            # 4. Log ruchu
-            table_ruch = get_table_name('magazyn_ruch', linia)
-            try:
-                cursor.execute(f"""
-                    INSERT INTO {table_ruch} 
-                    (typ_ruchu, ilosc, ilosc_po, status, autor_login, autor_data, komentarz) 
-                    VALUES ('ZWROT_Z_CZYSZCZENIA', %s, %s, 'POTWIERDZONE', %s, %s, %s)
-                """, (waga, waga, worker_login, datetime.now(), f"Zwrot palety {nr_pal} ({nazwa}) jako surowiec do {lokalizacja}"))
-            except Exception as e:
-                print("Błąd zapisu ruchu:", e)
-
-            conn.commit()
-            return True, f"Paleta zwrócona jako surowiec do {lokalizacja}."
-        except Exception as e:
-            return False, str(e)
-        finally:
-            conn.close()
+        from app.services.warehouse_v2.pallet_modification_service import PalletModificationService
+        return PalletModificationService.return_pallet_to_raw(pallet_id, pallet_type, worker_login, linia=linia)
 
     @staticmethod
     def update_packaging_type(pallet_id, pallet_type, new_packaging_type, worker_login, linia='PSD'):

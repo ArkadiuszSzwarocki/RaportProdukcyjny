@@ -823,6 +823,7 @@ class AgroTanksRepository:
                 if own_conn:
                     conn.close()
 
+    @staticmethod
     def auto_register_pallet(plan_id, linia='AGRO', source_instance=None):
             """Automatically registers a 1000kg pallet for a given plan."""
             from app.utils.pallet_id import generate_pallet_id
@@ -1129,6 +1130,7 @@ class AgroTanksRepository:
                     pass
                 conn.close()
 
+    @staticmethod
     def rename_pallet(surowiec_id, new_name, worker_login, linia='Agro'):
             table_surowce = get_table_name('magazyn_surowce', linia)
             table_ruch = get_table_name('magazyn_ruch', linia)

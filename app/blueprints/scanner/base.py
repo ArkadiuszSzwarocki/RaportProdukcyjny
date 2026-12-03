@@ -631,9 +631,23 @@ def print_subroll_label():
     if not lbl_data:
         return jsonify({'success': False, 'error': f'Nie znaleziono podrolki {kod_rolki}.'}), 404
 
+    # SSRF hardening: allow override_ip ONLY if registered in `drukarki` table
+    safe_override_ip = None
+    requested_ip = str(data.get('printer_ip') or '').strip()
+    if requested_ip:
+        from app.db import get_db_connection
+        conn = get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT ip FROM drukarki WHERE ip = %s LIMIT 1", (requested_ip,))
+            if cur.fetchone():
+                safe_override_ip = requested_ip
+        finally:
+            conn.close()
+
     ok, msg = get_printer().print_pallet_label(
         lbl_data,
-        override_ip=data.get('printer_ip'),
+        override_ip=safe_override_ip,
         override_name=data.get('printer_name'),
         copies=copies,
     )

@@ -336,12 +336,18 @@ def assign_pallet_to_tank():
                 }), 400
             
             # Jeśli nie podano ilości, użyj całego stanu
+            import math
             if ilosc_kg is None:
                 ilosc_kg = stan_dostepny
             else:
-                ilosc_kg = float(ilosc_kg)
-            
-            if ilosc_kg > stan_dostepny:
+                try:
+                    ilosc_kg = float(ilosc_kg)
+                except (TypeError, ValueError):
+                    return jsonify({'success': False, 'message': 'Nieprawidłowa ilość surowca'}), 400
+                if not math.isfinite(ilosc_kg) or ilosc_kg <= 0:
+                    return jsonify({'success': False, 'message': 'Ilość surowca musi być większa od 0 kg'}), 400
+
+            if ilosc_kg > stan_dostepny + 1e-6:
                 return jsonify({
                     'success': False,
                     'message': f'Za mało surowca (dostępne: {stan_dostepny} kg)'
