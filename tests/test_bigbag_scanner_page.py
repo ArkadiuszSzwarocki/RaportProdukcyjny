@@ -6,15 +6,17 @@ from jinja2 import DictLoader, Environment
 from app.blueprints.production.orders import register_production_order_routes
 
 
-def test_workowanie_input_summary_appears_only_after_first_scan():
+def test_workowanie_input_section_is_always_visible_with_scanner_shortcut():
     source=(Path(__file__).parents[1]/'templates/dashboard/_dashboard_agro_settlement.html').read_text(encoding='utf-8')
     fragment=source[source.index('            {% set bb_set ='):source.index('            <!-- Sekcja: Analiza strat')]
     env=Environment(); env.globals['url_for']=lambda *args,**kwargs:'/scanner'
     render=env.from_string(fragment).render
-    empty=render(wrctx={'bigbag_settlement':{'items':[]},'active_plan':{'id':322}})
-    assert 'badge-bb-in' not in empty
-    populated=render(wrctx={'bigbag_settlement':{'items':[{'id':1,'nr_palety':'SSCC','waga_kg':1000}]},'active_plan':{'id':322}})
-    assert 'SSCC' in populated and 'badge-bb-in' in populated
+    empty=render(wrctx={'bigbag_settlement':{'items':[]},'active_plan':{'id':322}},rola='pracownik')
+    assert 'badge-bb-in' in empty and 'row-bb-empty' in empty and '/scanner' in empty
+    populated=render(wrctx={'bigbag_settlement':{'items':[{'id':1,'nr_palety':'SSCC','waga_kg':1000}]},'active_plan':{'id':322}},rola='pracownik')
+    assert 'SSCC' in populated and 'badge-bb-in' in populated and 'row-bb-empty' not in populated
+    lab_view=render(wrctx={'bigbag_settlement':{'items':[]},'active_plan':{'id':322}},rola='laborant')
+    assert '/scanner' not in lab_view
     assert 'bb-scan-input' not in source and 'removeScannedBigBag' not in source
 
 

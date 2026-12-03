@@ -1,11 +1,11 @@
 {
-  "version": "2.2.44",
-  "commit_sha": "56c067f",
-  "commit_date": "2026-12-03 20:48",
+  "version": "2.2.45",
+  "commit_sha": "c737794",
+  "commit_date": "2026-12-03 21:05",
   "author": "ArkadiuszSzwarocki",
   "commit_message": "Aktualizacja aplikacji",
-  "files_changed": 32,
-  "insertions": 3083,
-  "deletions": 160,
-  "diff_size_bytes": 179971
+  "files_changed": 1,
+  "insertions": 7,
+  "deletions": 5,
+  "diff_size_bytes": 1834
 }
