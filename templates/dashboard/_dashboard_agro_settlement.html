@@ -54,7 +54,6 @@
             </style>
 
             {% set bb_set = wrctx.bigbag_settlement if wrctx.bigbag_settlement else {} %}
-            {% if bb_set.get('items') %}
             <!-- Sekcja: Wsad z Big Bagów (Rozliczenie zewnętrzne) -->
             <div class="work-form" style="border-left: 4px solid #3b82f6; border-top: 1px solid #bfdbfe; border-right: 1px solid #bfdbfe; border-bottom: 1px solid #bfdbfe;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
@@ -73,6 +72,13 @@
                         <span class="badge" id="badge-bb-diff-wrap" style="background: {% if b_diff < 0 %}#fef2f2{% else %}#f8fafc{% endif %}; color: {% if b_diff < 0 %}#dc2626{% else %}#334155{% endif %}; font-weight: 800; border: 1px solid {% if b_diff < 0 %}#fecaca{% else %}#e2e8f0{% endif %}; padding: 5px 10px; border-radius: 6px;">
                             Bilans: <strong id="badge-bb-diff">{{ b_diff }} kg</strong>
                         </span>
+                        {% if rola not in ['laborant', 'laboratorium'] %}
+                        <a href="{{ url_for('production.agro_bigbag_scanner', plan_id=wrctx.active_plan.id) }}"
+                           style="background: #2563eb; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 0.85em; display: inline-flex; align-items: center; gap: 5px;">
+                            <span class="material-icons" style="font-size: 16px;">qr_code_scanner</span>
+                            Dodaj / Zeskanuj BB
+                        </a>
+                        {% endif %}
                     </div>
                 </div>
 
@@ -120,9 +126,6 @@
                     </div>
                 </div>
             </div>
-
-            <a href="{{ url_for('production.agro_bigbag_scanner', plan_id=wrctx.active_plan.id) }}">Otwórz skaner i listę wsadu Big Bagów</a>
-            {% endif %}
 
             <!-- Sekcja: Analiza strat na żywo (Pakowaczka vs Paletyzator) -->
             <div class="work-form" style="margin-top: 15px; border-color: #f39c12; box-shadow: 0 4px 16px rgba(243,156,18,0.08);">
