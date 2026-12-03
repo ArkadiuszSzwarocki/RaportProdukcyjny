@@ -62,8 +62,10 @@
                             <td class="text-muted small">{{ it.updated_at.strftime('%d.%m.%Y %H:%M') if it.updated_at else it.created_at.strftime('%d.%m.%Y %H:%M') if it.created_at else '—' }}</td>
                             <td class="text-right">
                                 <button class="btn btn-ghost btn-xs" onclick="openInventoryOpakowanie({{ it.id }}, '{{ it.nazwa }}', {{ it.stan_magazynowy or 0 }})">Inwentaryzacja</button>
-                                {% if u_role in ['admin', 'masteradmin'] %}
+                                {% if u_role in ['lider', 'lider_agro', 'admin', 'masteradmin'] %}
                                 <button class="btn btn-ghost btn-xs" onclick="openEditOpakowanie({{ it.id }}, '{{ it.nazwa }}', {{ it.stan_magazynowy or 0 }}, '{{ it.lokalizacja or '' }}')">Edytuj</button>
+                                {% endif %}
+                                {% if u_role in ['admin', 'masteradmin'] %}
                                 <button class="btn btn-ghost btn-xs text-danger" onclick="deleteOpakowanie({{ it.id }})">Usuń</button>
                                 {% endif %}
                             </td>

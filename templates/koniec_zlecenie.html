@@ -141,7 +141,9 @@
     <form id="koniec-zlecenie-form" data-order-close="true" data-ajax="false" action="{{ url_for('production.koniec_zlecenie', id=id) }}" method="POST">
         <input type="hidden" name="sekcja" value="{{ sekcja }}">
         <input type="hidden" name="linia" value="{{ linia }}">
+        {% if not can_override_close %}
         <input type="hidden" name="final_tonaz" value="{{ tonaz if tonaz is not none else '' }}">
+        {% endif %}
 
         {% if sekcja == 'Zasyp' and linia|upper == 'AGRO' %}
         <div class="koniec-zlecenie-warning-box">
@@ -192,7 +194,14 @@
             Czy zatwierdzasz wykonanie zlecenia
             <strong>{{ produkt if produkt else ('#' ~ id) }}</strong>
             z ilością
+            {% if can_override_close %}
+            <input type="number" name="final_tonaz" step="0.1" min="0" value="{{ tonaz if tonaz is not none else 0 }}"
+                   class="input-sm" style="width:120px;display:inline-block;font-weight:700;padding:4px 8px;margin:0 4px;"
+                   aria-label="Wykonana ilość w kg">
+            <strong>kg</strong>?
+            {% else %}
             <strong>{{ tonaz if tonaz is not none else '0' }} kg</strong>?
+            {% endif %}
         </p>
 
         {% if sekcja in ('Workowanie', 'Czyszczenie') and linia|upper != 'AGRO' %}
@@ -262,6 +271,13 @@
                 <a href="{{ url_for('scanner.scanner_ui', linia='AGRO') }}" class="koniec-foil-deficit-link">
                     Wydaj etykiety skanerem na LP01
                 </a>
+                {% if can_override_close %}
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;background:#fff;border:1px solid #fca5a5;border-radius:6px;color:#7f1d1d;font-weight:700;cursor:pointer;">
+                    <input type="checkbox" id="override-missing-labels-cb" name="override_missing_labels" value="1"
+                           onchange="var b=document.getElementById('koniec-submit-btn'); if(b){ b.disabled = !this.checked || {{ 'true' if (foil_coverage and foil_coverage.is_blocked) else 'false' }}; }">
+                    <span>Zamknij zlecenie mimo braku etykiet na LP01 (uprawnienie Lider / Admin)</span>
+                </label>
+                {% endif %}
             </div>
             {% else %}
             <div class="koniec-label-summary">

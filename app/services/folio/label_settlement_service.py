@@ -72,6 +72,7 @@ class AgroLabelSettlementService:
         *,
         plan_context: dict | None = None,
         closing_counter: int | None = None,
+        allow_shortfall: bool = False,
     ) -> tuple[bool, str | None, dict]:
         """Settle required labels inside the active order-closure DB transaction."""
         if plan_context is not None:
@@ -118,18 +119,39 @@ class AgroLabelSettlementService:
 
         if available_szt < counter_bags:
             deficit = counter_bags - available_szt
-            error_msg = (
-                f"Nie można zakończyć zlecenia #{plan_id}: licznik maszyny pakującej "
-                f"wykazał {counter_bags} zużytych worków (= {counter_bags} szt. etykiet "
-                f"„{req.label_name}”), a na stanowisku LP01 dostępnych jest tylko "
-                f"{available_szt} szt. (brakuje {deficit} szt.). "
-                "Wydaj brakujące etykiety skanerem na LP01."
+            if not allow_shortfall:
+                error_msg = (
+                    f"Nie można zakończyć zlecenia #{plan_id}: licznik maszyny pakującej "
+                    f"wykazał {counter_bags} zużytych worków (= {counter_bags} szt. etykiet "
+                    f"„{req.label_name}”), a na stanowisku LP01 dostępnych jest tylko "
+                    f"{available_szt} szt. (brakuje {deficit} szt.). "
+                    "Wydaj brakujące etykiety skanerem na LP01."
+                )
+                return False, error_msg, {
+                    'required_szt': counter_bags,
+                    'available_szt': available_szt,
+                    'deficit_szt': deficit,
+                    'label_name': req.label_name,
+                }
+            deduct_qty = min(available_szt, counter_bags)
+            batches_used = (
+                AgroLabelSettlementService.apply_fifo_deductions(
+                    cursor,
+                    plan_id=plan_id,
+                    counter_bags=deduct_qty,
+                    user_login=user_login,
+                    locked_batches=locked_batches,
+                )
+                if deduct_qty > 0
+                else 0
             )
-            return False, error_msg, {
+            return True, None, {
                 'required_szt': counter_bags,
-                'available_szt': available_szt,
+                'settled_szt': deduct_qty,
                 'deficit_szt': deficit,
+                'batches_used': batches_used,
                 'label_name': req.label_name,
+                'override_shortfall': True,
             }
 
         batches_used = AgroLabelSettlementService.apply_fifo_deductions(
