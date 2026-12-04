@@ -640,17 +640,19 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                 active_rolls = FolioService.get_active_rolls(id, external_conn=conn)
                 for roll in active_rolls:
                     link_id = roll['link_id']
-                    form_pozostalo = (
-                        str(roll['stan_poczatkowy'])
-                        if roll.get('is_prepared')
-                        else request.form.get(f'pozostalo_szt_{link_id}')
-                    )
                     try:
-                        if form_pozostalo is None or not str(form_pozostalo).strip():
-                            raise ValueError()
-                        pozostalo_szt = float(str(form_pozostalo).replace(',', '.'))
-                    except (TypeError, ValueError):
-                        raise ValueError('Wpisz faktyczną pozostałość na każdej używanej rolce folii, również 0.')
+                        if roll.get('is_prepared'):
+                            pozostalo_szt = float(roll['stan_poczatkowy'])
+                        else:
+                            pozostalo_szt = FolioService.resolve_remaining_pieces(
+                                link_id,
+                                request.form.get(f'pozostalo_szt_{link_id}'),
+                                request.form.get(f'pozostalo_kg_{link_id}'),
+                                request.form.get(f'pozostalo_mode_{link_id}', 'szt'),
+                                external_conn=conn,
+                            )
+                    except (TypeError, ValueError) as conv_err:
+                        raise ValueError(str(conv_err) or 'Wpisz faktyczną pozostałość na każdej używanej rolce folii, również 0.')
 
                     closed, close_error = FolioService.close_roll(
                         link_id=link_id,

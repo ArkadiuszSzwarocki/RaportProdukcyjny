@@ -151,9 +151,14 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
             return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu, plan_id=request.form.get('plan_id',type=int)))
 
         try:
-            pozostalo_szt = float(str(pozostalo_szt).replace(',', '.'))
-        except (ValueError, TypeError):
-            flash('❌ Podaj poprawną pozostałość na rolce, również gdy wynosi 0.', 'danger')
+            pozostalo_szt = FolioService.resolve_remaining_pieces(
+                link_id,
+                pozostalo_szt,
+                request.form.get('pozostalo_kg'),
+                request.form.get('pozostalo_mode', 'szt'),
+            )
+        except (ValueError, TypeError) as conv_err:
+            flash(f'❌ {conv_err}', 'danger')
             return redirect(url_for('production.agro_folio_rozliczenie', data=data_planu, plan_id=request.form.get('plan_id', type=int)))
 
         counter_error_reason = None
@@ -272,8 +277,21 @@ def register_production_folio_routes(production_bp, bezpieczny_powrot):
         from app.services.folio_assignment_service import FolioAssignmentService
         link_id = request.form.get('link_id', type=int)
         close_link_id = request.form.get('close_link_id', type=int)
+        poz_val = request.form.get('pozostalo_szt')
+        if close_link_id and (request.form.get('pozostalo_mode') == 'kg' or (not poz_val and request.form.get('pozostalo_kg'))):
+            try:
+                poz_val = FolioService.resolve_remaining_pieces(
+                    close_link_id,
+                    poz_val,
+                    request.form.get('pozostalo_kg'),
+                    request.form.get('pozostalo_mode', 'szt'),
+                )
+            except (ValueError, TypeError) as conv_err:
+                flash(f'❌ {conv_err}', 'danger')
+                return redirect(url_for('production.agro_folio_rozliczenie',
+                    plan_id=request.form.get('plan_id', type=int), data=request.form.get('data_planu')))
         ok, message = FolioAssignmentService.activate(link_id, session.get('login','System'), close_link_id,
-            request.form.get('pozostalo_szt'), replacement_at=request.form.get('replacement_at'),
+            poz_val, replacement_at=request.form.get('replacement_at'),
             replacement_reason=request.form.get('replacement_reason'))
         flash(message, 'success' if ok else 'danger')
         return redirect(url_for('production.agro_folio_rozliczenie',

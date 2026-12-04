@@ -58,6 +58,9 @@ class FoilClosureEvent:
     stan_poczatkowy: float
     pozostalo_szt: float
     user_login: str
+    kod_rolki: str | None = None
+    parent_sscc: str | None = None
+    weight_kg: float | None = None
 
     @property
     def fizycznie_zuzyto(self) -> float:

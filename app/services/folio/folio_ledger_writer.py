@@ -247,16 +247,21 @@ class FolioLedgerWriter:
         table_ruch = get_table_name('magazyn_ruch', 'AGRO')
         has_remainder = event.pozostalo_szt > 0
         target_loc = 'LP01' if has_remainder else 'ZUŻYTE'
+        roll_ident = str(event.kod_rolki or event.nr_palety or '').strip()
+        parent_part = f", matka: {event.parent_sscc}" if event.parent_sscc else ''
+        roll_part = f" {roll_ident}" if roll_ident else ''
+        kg_part = f" ({event.weight_kg:.3f} kg)" if event.weight_kg is not None else ''
         if has_remainder:
             rem_int = int(round(event.pozostalo_szt))
+            used_int = int(round(event.fizycznie_zuzyto))
             comment = (
-                f"Zamknięcie rolki (plan #{event.plan_id}), "
-                f"pozostało na LP01: {rem_int} szt."
+                f"Zdjęcie rolki{roll_part} z LP01 (plan #{event.plan_id}{parent_part}): "
+                f"zużyto {used_int} szt., pozostało na LP01: {rem_int} szt.{kg_part}"
             )
         else:
             used_int = int(round(event.fizycznie_zuzyto))
             comment = (
-                f"Zamknięcie rolki (plan #{event.plan_id}), "
+                f"Zdjęcie rolki{roll_part} z LP01 (plan #{event.plan_id}{parent_part}): "
                 f"zużyto w całości ({used_int} szt.)"
             )
 
@@ -292,7 +297,7 @@ class FolioLedgerWriter:
             """,
             (
                 event.opakowanie_id,
-                event.nr_palety or None,
+                roll_ident or None,
                 'ROZLICZENIE_ROLKI' if has_remainder else 'ARCHIWIZACJA_LP01',
                 target_loc,
                 comment,

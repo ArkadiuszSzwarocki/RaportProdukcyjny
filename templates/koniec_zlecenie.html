@@ -311,13 +311,72 @@
                 <p>Przygotowana, nieużywana — zwolnienie pełnych {{ roll.stan_poczatkowy|int }} szt. na LP01, bez zużycia.</p>
                 <input type="hidden" name="pozostalo_szt_{{ roll.link_id }}" value="{{ roll.stan_poczatkowy|int }}">
                 {% else %}
-                <label for="end-roll-{{ roll.link_id }}">Faktycznie pozostało na rolce (szt.)</label>
-                <input id="end-roll-{{ roll.link_id }}" type="number" name="pozostalo_szt_{{ roll.link_id }}" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" placeholder="Wpisz również 0" class="input-sm" style="width:100%;min-height:44px;box-sizing:border-box;" required>
-                <p style="font-size:12px;color:#475569;">{% if roll.telemetry_available %}Szacunek licznika: {{ roll.szacowane_pozostalo|int }} szt. — potwierdź fizycznie.{% else %}Brak aktualnej telemetrii — ilość wymaga sprawdzenia na rolce.{% endif %}</p>
+                <div data-bag-weight-kg="{{ roll.waga_worka_kg if roll.waga_worka_kg else '' }}">
+                  <input type="hidden" name="pozostalo_mode_{{ roll.link_id }}" value="szt" data-rem-mode>
+                  <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+                    <span style="font-size:12px;font-weight:700;color:#334155;">Jednostka:</span>
+                    <button type="button" data-rem-unit-btn="szt" onclick="window.setKoniecRollUnit(this,'szt')" style="padding:4px 10px;font-size:12px;font-weight:700;background:#0f172a;color:#fff;border:none;border-radius:5px;cursor:pointer;">Szt.</button>
+                    <button type="button" data-rem-unit-btn="kg" onclick="window.setKoniecRollUnit(this,'kg')" {% if not roll.waga_worka_kg %}disabled title="Brak przelicznika dla tej taśmy"{% endif %} style="padding:4px 10px;font-size:12px;font-weight:700;background:#e2e8f0;color:#334155;border:none;border-radius:5px;cursor:pointer;">Kg{% if roll.waga_worka_kg %} ({{ '%.3f'|format(roll.waga_worka_kg) }} kg/szt.){% endif %}</button>
+                  </div>
+                  <div data-rem-kg-wrap hidden style="margin-bottom:6px;">
+                    <label for="end-roll-kg-{{ roll.link_id }}">Faktycznie pozostała waga na rolce (kg)</label>
+                    <input id="end-roll-kg-{{ roll.link_id }}" type="number" name="pozostalo_kg_{{ roll.link_id }}" min="0" step="0.01" placeholder="np. 36.5" class="input-sm" style="width:100%;min-height:44px;box-sizing:border-box;" data-rem-kg-input oninput="window.syncKoniecRollFromKg(this)">
+                  </div>
+                  <label for="end-roll-{{ roll.link_id }}">Faktycznie pozostało na rolce (szt.)</label>
+                  <input id="end-roll-{{ roll.link_id }}" type="number" name="pozostalo_szt_{{ roll.link_id }}" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" placeholder="Wpisz również 0" class="input-sm" style="width:100%;min-height:44px;box-sizing:border-box;" required data-rem-szt-input oninput="window.syncKoniecRollFromSzt(this)">
+                  <p data-rem-conv-preview style="font-size:12px;color:#0f766e;font-weight:700;margin:4px 0;"></p>
+                  <p style="font-size:12px;color:#475569;">{% if roll.telemetry_available %}Szacunek licznika: {{ roll.szacowane_pozostalo|int }} szt.{% if roll.szacowane_pozostalo_kg is not none %} (~{{ '%.2f'|format(roll.szacowane_pozostalo_kg) }} kg){% endif %} — potwierdź fizycznie.{% else %}Brak aktualnej telemetrii — ilość wymaga sprawdzenia na rolce.{% endif %}</p>
+                </div>
                 {% endif %}
             </div>
             {% endfor %}
         </div>
+        <script>
+        if (!window.setKoniecRollUnit) {
+          window.setKoniecRollUnit = function(btn, mode) {
+            var box = btn.closest('[data-bag-weight-kg]');
+            if (!box) return;
+            var modeInput = box.querySelector('[data-rem-mode]');
+            var kgWrap = box.querySelector('[data-rem-kg-wrap]');
+            var sztInput = box.querySelector('[data-rem-szt-input]');
+            var kgInput = box.querySelector('[data-rem-kg-input]');
+            var isKg = mode === 'kg';
+            if (modeInput) modeInput.value = isKg ? 'kg' : 'szt';
+            if (kgWrap) kgWrap.hidden = !isKg;
+            if (sztInput) sztInput.readOnly = isKg;
+            box.querySelectorAll('[data-rem-unit-btn]').forEach(function(b) {
+              var active = b.getAttribute('data-rem-unit-btn') === mode;
+              b.style.background = active ? '#0f172a' : '#e2e8f0';
+              b.style.color = active ? '#ffffff' : '#334155';
+            });
+            if (isKg && kgInput) { kgInput.focus(); window.syncKoniecRollFromKg(kgInput); }
+            else if (sztInput) { sztInput.focus(); window.syncKoniecRollFromSzt(sztInput); }
+          };
+          window.syncKoniecRollFromKg = function(kgInput) {
+            var box = kgInput.closest('[data-bag-weight-kg]');
+            if (!box) return;
+            var factor = parseFloat(box.getAttribute('data-bag-weight-kg') || '0');
+            var sztInput = box.querySelector('[data-rem-szt-input]');
+            var prev = box.querySelector('[data-rem-conv-preview]');
+            var kg = parseFloat(String(kgInput.value || '').replace(',', '.'));
+            if (!isNaN(kg) && kg >= 0 && factor > 0 && sztInput) {
+              var pcs = Math.round(kg / factor);
+              sztInput.value = pcs;
+              if (prev) prev.textContent = kg.toFixed(2) + ' kg → ' + pcs + ' szt.';
+            } else if (prev) { prev.textContent = ''; }
+          };
+          window.syncKoniecRollFromSzt = function(sztInput) {
+            var box = sztInput.closest('[data-bag-weight-kg]');
+            if (!box) return;
+            var factor = parseFloat(box.getAttribute('data-bag-weight-kg') || '0');
+            var prev = box.querySelector('[data-rem-conv-preview]');
+            var pcs = parseFloat(String(sztInput.value || '').replace(',', '.'));
+            if (!isNaN(pcs) && pcs >= 0 && factor > 0 && prev) {
+              prev.textContent = Math.round(pcs) + ' szt. ≈ ' + (pcs * factor).toFixed(2) + ' kg';
+            } else if (prev) { prev.textContent = ''; }
+          };
+        }
+        </script>
         {% endif %}
 
         <textarea name="wyjasnienie" class="input-sm koniec-zlecenie-textarea" rows="3" title="{{ _('komentarz') }}" placeholder="{{ _('opcjonalny_komentarz') }}"></textarea>

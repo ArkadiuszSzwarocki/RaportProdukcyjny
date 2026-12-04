@@ -43,9 +43,21 @@
       <button class="btn-action" type="submit">Zwolnij przygotowaną rolkę</button>
     </form>
   {% else %}
-    <form method="post" action="{{ url_for('production.agro_folio_close_roll') }}" data-confirm="Zamknąć używaną rolkę i rozliczyć pozostałość?" data-foil-settlement data-initial="{{ roll.stan_poczatkowy }}" data-used="{{ roll.live_zuzyte }}" data-fresh="{{ '1' if roll.telemetry_available else '0' }}">
+    <form method="post" action="{{ url_for('production.agro_folio_close_roll') }}" data-confirm="Zamknąć używaną rolkę i rozliczyć pozostałość?" data-foil-settlement data-initial="{{ roll.stan_poczatkowy }}" data-used="{{ roll.live_zuzyte }}" data-fresh="{{ '1' if roll.telemetry_available else '0' }}" data-bag-weight-kg="{{ roll.waga_worka_kg if roll.waga_worka_kg else '' }}">
       <input type="hidden" name="link_id" value="{{ roll.link_id }}"><input type="hidden" name="data_planu" value="{{ data_planu }}"><input type="hidden" name="plan_id" value="{{ active_plan.id }}">
-      <label>Pozostało na rolce (szt.) <input name="pozostalo_szt" type="number" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" required placeholder="np. 100"></label>
+      <input type="hidden" name="pozostalo_mode" value="szt" data-rem-mode>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <span style="font-size:0.85rem;font-weight:700;color:#334155;">Wpisuję pozostałość w:</span>
+        <button type="button" class="btn-action" data-rem-unit-btn="szt" onclick="window.setFoilCloseUnit(this,'szt')" style="padding:5px 12px;font-size:0.85rem;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Szt.</button>
+        <button type="button" class="btn-action" data-rem-unit-btn="kg" onclick="window.setFoilCloseUnit(this,'kg')" {% if not roll.waga_worka_kg %}disabled title="Brak przelicznika wagi worka dla tej taśmy"{% endif %} style="padding:5px 12px;font-size:0.85rem;background:#e2e8f0;color:#334155;border:none;border-radius:6px;cursor:pointer;">Kg (przelicznik{% if roll.waga_worka_kg %}: {{ '%.3f'|format(roll.waga_worka_kg) }} kg/szt.{% endif %})</button>
+      </div>
+      <div data-rem-kg-wrap hidden style="margin-bottom:8px;">
+        <label>Pozostała waga na rolce (kg)
+          <input name="pozostalo_kg" type="number" min="0" step="0.01" placeholder="np. 36.5" data-rem-kg-input oninput="window.syncFoilCloseFromKg(this)">
+        </label>
+      </div>
+      <label data-rem-szt-wrap>Pozostało na rolce (szt.) <input name="pozostalo_szt" type="number" min="0" max="{{ roll.stan_poczatkowy|int }}" step="1" required placeholder="np. 100" data-rem-szt-input oninput="window.syncFoilCloseFromSzt(this)"></label>
+      <p data-rem-conv-preview style="font-size:0.85rem;color:#0f766e;font-weight:700;margin:4px 0 8px 0;"></p>
       <p data-remaining-error role="alert" hidden style="color:#991b1b;font-weight:600;"></p>
       {% if session.get('rola', '')|lower in ['lider', 'admin', 'zarzad', 'masteradmin'] %}
       <details style="margin:12px 0;">
@@ -62,3 +74,59 @@
 {% else %}
 <p>Brak przypisanych rolek. Pobierz folię na LP01 i wybierz zlecenie albo użyj formularza powyżej.</p>
 {% endfor %}
+<script>
+if (!window.setFoilCloseUnit) {
+  window.setFoilCloseUnit = function(btn, mode) {
+    var box = btn.closest('form, [data-bag-weight-kg]');
+    if (!box) return;
+    var modeInput = box.querySelector('[data-rem-mode]');
+    var kgWrap = box.querySelector('[data-rem-kg-wrap]');
+    var sztInput = box.querySelector('[data-rem-szt-input]');
+    var kgInput = box.querySelector('[data-rem-kg-input]');
+    var isKg = mode === 'kg';
+    if (modeInput) modeInput.value = isKg ? 'kg' : 'szt';
+    if (kgWrap) kgWrap.hidden = !isKg;
+    if (sztInput) sztInput.readOnly = isKg;
+    box.querySelectorAll('[data-rem-unit-btn]').forEach(function(b) {
+      var active = b.getAttribute('data-rem-unit-btn') === mode;
+      b.style.background = active ? '#0f172a' : '#e2e8f0';
+      b.style.color = active ? '#ffffff' : '#334155';
+    });
+    if (isKg && kgInput) {
+      kgInput.focus();
+      window.syncFoilCloseFromKg(kgInput);
+    } else if (sztInput) {
+      sztInput.focus();
+      window.syncFoilCloseFromSzt(sztInput);
+    }
+  };
+  window.syncFoilCloseFromKg = function(kgInput) {
+    var box = kgInput.closest('form, [data-bag-weight-kg]');
+    if (!box) return;
+    var factor = parseFloat(box.getAttribute('data-bag-weight-kg') || '0');
+    var sztInput = box.querySelector('[data-rem-szt-input]');
+    var prev = box.querySelector('[data-rem-conv-preview]');
+    var kg = parseFloat(String(kgInput.value || '').replace(',', '.'));
+    if (!isNaN(kg) && kg >= 0 && factor > 0 && sztInput) {
+      var pcs = Math.round(kg / factor);
+      sztInput.value = pcs;
+      sztInput.dispatchEvent(new Event('input', { bubbles: true }));
+      if (prev) prev.textContent = kg.toFixed(2) + ' kg → ' + pcs + ' szt. (przelicznik ' + factor.toFixed(3) + ' kg/szt.)';
+    } else if (prev) {
+      prev.textContent = '';
+    }
+  };
+  window.syncFoilCloseFromSzt = function(sztInput) {
+    var box = sztInput.closest('form, [data-bag-weight-kg]');
+    if (!box) return;
+    var factor = parseFloat(box.getAttribute('data-bag-weight-kg') || '0');
+    var prev = box.querySelector('[data-rem-conv-preview]');
+    var pcs = parseFloat(String(sztInput.value || '').replace(',', '.'));
+    if (!isNaN(pcs) && pcs >= 0 && factor > 0 && prev) {
+      prev.textContent = Math.round(pcs) + ' szt. ≈ ' + (pcs * factor).toFixed(2) + ' kg';
+    } else if (prev) {
+      prev.textContent = '';
+    }
+  };
+}
+</script>
