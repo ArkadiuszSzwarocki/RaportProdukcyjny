@@ -510,6 +510,11 @@ class FolioService:
 
                     if sub_roll and sub_roll.get('kod_rolki'):
                         sscc = str(sub_roll['kod_rolki']).strip()
+                        if str(rolka_dane.get('nr_palety') or '').strip() != sscc:
+                            cursor.execute(
+                                "UPDATE magazyn_opakowania SET nr_palety = %s WHERE id = %s",
+                                (sscc, opakowanie_id),
+                            )
                     else:
                         sscc = str(rolka_dane.get('nr_palety') or initial_sscc).strip()
                         if not sscc or not is_valid_pallet_id(sscc):
