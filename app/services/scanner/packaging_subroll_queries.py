@@ -99,6 +99,19 @@ class PackagingSubrollQueries:
             pallet.update(tape_weight_fields(pallet.get('nazwa') or pallet.get('produkt'),pallet.get('stan_magazynowy') or 0,weights))
             for roll in pallet.get('subrolls',[]):
                 roll.update(tape_weight_fields(pallet.get('nazwa') or pallet.get('produkt'),roll['ilosc_szt'],weights))
+            if str(pallet.get('lokalizacja') or '').strip().upper() in ('LP01', 'MASZYNA') and not pallet.get('film_assignment'):
+                cur.execute(
+                    "SELECT id, plan_id, stan_poczatkowy, licznik_start "
+                    "FROM agro_plan_opakowania WHERE opakowanie_id=%s AND is_active=TRUE",
+                    (int(pallet_id),),
+                )
+                active_links = cur.fetchall()
+                if len(active_links) == 1:
+                    lnk = active_links[0]
+                    pallet['film_assignment'] = dict(
+                        lnk,
+                        role='prepared' if lnk.get('licznik_start') is None else 'active',
+                    )
         except Exception:  # pylint: disable=broad-exception-caught
             pass
         finally:
@@ -131,7 +144,7 @@ class PackagingSubrollQueries:
             if str(row.get('status') or '').upper() != 'NA_PALECIE':
                 lp01_id = row.get('lp01_opakowanie_id')
                 if lp01_id:
-                    cur.execute("SELECT id, plan_id, licznik_start FROM agro_plan_opakowania WHERE opakowanie_id=%s AND is_active=TRUE", (lp01_id,))
+                    cur.execute("SELECT id, plan_id, stan_poczatkowy, licznik_start FROM agro_plan_opakowania WHERE opakowanie_id=%s AND is_active=TRUE", (lp01_id,))
                     links = cur.fetchall()
                     if len(links) == 1:
                         film_assignment = dict(links[0], role='prepared' if links[0]['licznik_start'] is None else 'active')
