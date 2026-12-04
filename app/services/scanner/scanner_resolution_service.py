@@ -82,9 +82,9 @@ class ScannerResolutionService:
         return None
 
     @staticmethod
-    def lookup_by_location(location_code: str, linia: str = 'Agro', try_all_lines: bool = True) -> dict | None:
+    def lookup_by_location(location_code: str, linia: str = 'Agro', try_all_lines: bool = True, skip_subroll: bool = False) -> dict | None:
         scan = str(location_code or '').strip().upper()
-        if scan.startswith('ROL') and len(scan) >= 6:
+        if not skip_subroll and scan.startswith('ROL') and len(scan) >= 6:
             from app.services.scanner.packaging_subroll_queries import PackagingSubrollQueries
             return PackagingSubrollQueries.lookup_by_subroll_code(location_code, linia=linia)
         if scan.startswith('MAL') or re.fullmatch(r'(?:WIADRO|W|V)[-_\s]*\d{1,2}', scan):
@@ -118,7 +118,7 @@ class ScannerResolutionService:
             expected_inv_key = None
             if scan_code_upper.startswith('SUR'):
                 expected_inv_key = 'SUR'
-            elif scan_code_upper.startswith('OPK'):
+            elif scan_code_upper.startswith(('OPK', 'ROL')):
                 expected_inv_key = 'OPK'
             elif scan_code_upper.startswith('DOD'):
                 expected_inv_key = 'DOD'

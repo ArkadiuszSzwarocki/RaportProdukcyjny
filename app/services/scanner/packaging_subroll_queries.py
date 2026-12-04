@@ -171,7 +171,7 @@ class PackagingSubrollQueries:
         finally:
             conn.close()
 
-        pallet = ScannerResolutionService.lookup_by_location(parent_sscc, linia=linia)
+        pallet = ScannerResolutionService.lookup_by_location(parent_sscc, linia=linia, skip_subroll=True)
         if pallet and selected:
             pallet = PackagingSubrollQueries.enrich_scanner_pallet(pallet)
             selected = next((r for r in pallet.get('subrolls',[]) if r['id']==selected['id']), selected)
