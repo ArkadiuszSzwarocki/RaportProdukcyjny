@@ -654,6 +654,44 @@ def print_subroll_label():
     return jsonify({'success': ok, 'message': msg, 'error': None if ok else msg}), (200 if ok else 500)
 
 
+@scanner_bp.route('/close-lp01-roll', methods=['POST'])
+def close_lp01_roll():
+    """Zdejmuje aktywną lub przygotowaną rolkę folii z LP01 prosto ze skanera (kg lub szt.)."""
+    from app.services.folio_service import FolioService
+
+    data = request.get_json(silent=True) or {}
+    raw_link_id = data.get('link_id')
+    if not raw_link_id or not str(raw_link_id).isdigit():
+        return jsonify({'success': False, 'error': 'Brak poprawnego identyfikatora podpięcia rolki (link_id).'}), 400
+
+    link_id = int(raw_link_id)
+    try:
+        pozostalo_szt = FolioService.resolve_remaining_pieces(
+            link_id,
+            data.get('pozostalo_szt'),
+            data.get('pozostalo_kg'),
+            data.get('input_mode', 'szt'),
+        )
+    except (ValueError, TypeError) as conv_err:
+        return jsonify({'success': False, 'error': str(conv_err)}), 400
+
+    ok, err = FolioService.close_roll(
+        link_id=link_id,
+        pozostalo_szt=pozostalo_szt,
+        user_login=_worker(),
+    )
+    if not ok:
+        return jsonify({'success': False, 'error': err or 'Nie udało się zdjąć rolki z LP01.'}), 400
+
+    msg = (
+        f'Zdjęto rolkę z LP01 — pozostało {int(round(pozostalo_szt))} szt. (wydrukowano etykietę). '
+        'Możesz teraz zeskanować paletę-matkę lub strefę zwrotu.'
+        if pozostalo_szt > 0
+        else 'Zdjęto rolkę z LP01 i oznaczono jako całkowicie zużytą (0 szt.).'
+    )
+    return jsonify({'success': True, 'message': msg, 'pozostalo_szt': int(round(pozostalo_szt))})
+
+
 @scanner_bp.route('/ui')
 def scanner_ui():
     linia = request.args.get('linia', 'AGRO').upper()

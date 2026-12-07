@@ -229,7 +229,13 @@ class FolioAssignmentService:
                         "UPDATE magazyn_opakowania SET stan_magazynowy=%s,updated_at=NOW() WHERE id=%s",
                         (remaining, source_id),
                     )
-                roll_sscc = generate_pallet_id('AGRO', 'opakowanie')
+                roll_sscc = None
+                if subroll_id is not None:
+                    sub_row = PackagingSubrollRepository.find_by_id(cur, int(subroll_id))
+                    if sub_row and sub_row.get('kod_rolki'):
+                        roll_sscc = str(sub_row['kod_rolki']).strip()
+                if not roll_sscc:
+                    roll_sscc = generate_pallet_id('AGRO', 'opakowanie')
                 cur.execute(
                     """INSERT INTO magazyn_opakowania
                     (nazwa,stan_magazynowy,lokalizacja,nr_palety,nr_partii,data_produkcji,data_przydatnosci,typ_opakowania,linia)

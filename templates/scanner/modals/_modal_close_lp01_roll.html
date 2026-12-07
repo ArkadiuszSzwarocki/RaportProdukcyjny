@@ -1,0 +1,49 @@
+<div class="modal-overlay scn-overlay-dark" id="scannerCloseRollOverlay">
+  <div class="scn-light-dialog" role="dialog" aria-modal="true" aria-labelledby="scannerCloseRollTitle" style="max-width:460px;">
+    <div class="scn-light-header">
+      <h3 class="scn-light-title" id="scannerCloseRollTitle">
+        <span class="material-icons scn-icon-blue-24">remove_circle_outline</span>
+        Zdejmij rolkę z maszyny LP01
+      </h3>
+      <button type="button" class="scn-light-close" aria-label="Zamknij" onclick="closeScannerCloseRollModal()">&times;</button>
+    </div>
+
+    <div style="padding:14px 18px;">
+      <div class="scn-light-info-card" style="margin-bottom:12px;">
+        <div class="scn-light-info-tag" id="closeRollOrderTag">Zlecenie</div>
+        <div id="closeRollMatName" class="scn-light-info-name">—</div>
+        <div class="scn-light-info-meta">
+          <span>Kod rolki: <strong id="closeRollCode" class="scn-text-dark">—</strong></span>
+          <span>Pobrano: <strong id="closeRollInitial" class="scn-text-sky-dark">—</strong></span>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button type="button" id="closeRollModeKgBtn" class="btn btn-outline" style="flex:1;font-weight:700;" onclick="setScannerCloseRollUnit('kg')">Wpisuję w kg</button>
+        <button type="button" id="closeRollModeSztBtn" class="btn btn-outline" style="flex:1;font-weight:700;" onclick="setScannerCloseRollUnit('szt')">Wpisuję w szt.</button>
+      </div>
+
+      <div id="closeRollKgWrap" hidden style="margin-bottom:10px;">
+        <label class="scn-light-label" for="closeRollKgInput">Pozostała waga na rolce (kg):</label>
+        <input type="number" id="closeRollKgInput" min="0" step="0.01" class="form-control" placeholder="np. 36.5 (lub 0)" oninput="syncScannerCloseRollFromKg()">
+      </div>
+
+      <div id="closeRollSztWrap" style="margin-bottom:10px;">
+        <label class="scn-light-label" for="closeRollSztInput">Pozostała ilość na rolce (szt.):</label>
+        <input type="number" id="closeRollSztInput" min="0" step="1" class="form-control" placeholder="np. 239 (lub 0)" oninput="syncScannerCloseRollFromSzt()">
+      </div>
+
+      <div id="closeRollConvHint" style="font-size:0.86rem;font-weight:700;color:#0f766e;min-height:20px;margin-bottom:8px;"></div>
+      <div style="font-size:0.8rem;color:#475569;">
+        Po zatwierdzeniu system rozliczy rolkę i wydrukuje duplikat etykiety z tym samym kodem oraz nową ilością (jeśli &gt; 0).
+      </div>
+    </div>
+
+    <div class="scn-light-actions">
+      <button type="button" class="btn btn-outline scn-light-btn-cancel" onclick="closeScannerCloseRollModal()">Anuluj</button>
+      <button type="button" id="btnConfirmScannerCloseRoll" class="scn-light-btn-primary" onclick="submitScannerCloseRoll()">
+        <span class="material-icons scn-icon-18">check</span> Zdejmij z LP01
+      </button>
+    </div>
+  </div>
+</div>

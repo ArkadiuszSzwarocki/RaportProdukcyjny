@@ -51,9 +51,13 @@ function renderPalletSubrollsPanel(p, locUpper, isBlocked, isUsedUp) {
 
   if (isLp01Roll && !isUsedUp) {
     container.classList.remove('is-hidden');
-    if (p.scanned_roll_code && p.film_assignment) {
+    if (p.film_assignment) {
       const prepared = p.film_assignment.role === 'prepared';
-      container.innerHTML = `<div class="subrolls-lp01-hint"><strong>${prepared ? '🔄 Rolka przygotowana do wymiany' : '✅ Rolka aktualnie używana'} · zlecenie #${Number(p.film_assignment.plan_id)}</strong><div style="margin:8px 0;font-weight:700;overflow-wrap:anywhere;">${scannerEscapeHtml(p.scanned_roll_code)}</div>${prepared ? 'Po fizycznym założeniu tej rolki <strong>zeskanuj maszynę LP01</strong>. Otworzy się potwierdzenie wymiany i rozliczenie poprzedniej rolki.' : 'Ta rolka już pracuje. Aby wymienić, zeskanuj ROL przygotowanej rolki, a następnie LP01.'}</div>`;
+      const rollCode = p.scanned_roll_code || p.nr_palety || ('OPK-' + p.id);
+      const actionBtnHtml = prepared
+        ? `<div style="margin-top:10px;"><button type="button" class="subroll-trigger-btn" style="background:#475569;" onclick="releaseScannerPreparedRoll()">↩️ Zwolnij przygotowaną rolkę z LP01</button></div>`
+        : `<div style="margin-top:10px;"><button type="button" class="subroll-trigger-btn" style="background:#dc2626;" onclick="openScannerCloseRollModal()">🛑 Zdejmij rolkę z maszyny (kg / szt.)</button></div>`;
+      container.innerHTML = `<div class="subrolls-lp01-hint"><strong>${prepared ? '🔄 Rolka przygotowana do wymiany' : '✅ Rolka aktualnie używana'} · zlecenie #${Number(p.film_assignment.plan_id)}</strong><div style="margin:8px 0;font-weight:700;overflow-wrap:anywhere;">${scannerEscapeHtml(rollCode)}</div>${prepared ? 'Po fizycznym założeniu tej rolki <strong>zeskanuj maszynę LP01</strong>. Otworzy się potwierdzenie wymiany i rozliczenie poprzedniej rolki.' : 'Ta rolka aktualnie pracuje na maszynie. Możesz ją zdjąć poniżej albo wymienić skanując nową rolkę ROL i LP01.'}${actionBtnHtml}</div>`;
       return;
     }
     container.innerHTML = '<div class="subrolls-lp01-hint">💡 <strong>Zwrot końcówki:</strong> zeskanuj etykietę palety-matki (<code>OPK...</code>), aby dopiąć tę rolkę jako podrolkę, albo zeskanuj strefę (np. <code>MOP01</code>), aby odłożyć ją luzem.</div>';
