@@ -410,7 +410,10 @@ class PalletCreationService:
             except Exception:
                 pass
 
-            if is_original_czyszczenie:
+            from app.services.pallets.standaryzacja_reclassification_service import StandaryzacjaReclassificationService
+            is_standaryzacja = StandaryzacjaReclassificationService.is_standaryzacja_product(plan_produkt)
+
+            if is_original_czyszczenie or is_standaryzacja:
                 try:
                     from app.services.pallets.pallet_confirmation_service import PalletConfirmationService
                     PalletConfirmationService.potwierdz_palete(
@@ -424,7 +427,7 @@ class PalletCreationService:
                         safe_return_url=safe_return_url
                     )
                 except Exception as auto_zatw_err:
-                    current_app.logger.warning("Failed auto confirmation of czyszczenie pallet %s: %s", paleta_id, auto_zatw_err)
+                    current_app.logger.warning("Failed auto confirmation of reclassified pallet %s: %s", paleta_id, auto_zatw_err)
 
         except Exception as error:
             try:

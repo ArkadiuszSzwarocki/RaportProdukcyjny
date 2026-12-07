@@ -369,10 +369,28 @@ class PalletConfirmationService:
                             or 'mąka mix do lnu' in prod_name_str.lower()
                         )
 
+                        from app.services.pallets.standaryzacja_reclassification_service import StandaryzacjaReclassificationService
+
                         if is_czyszczenie_product:
                             PalletConfirmationService._handle_czyszczenie_reclassification(
                                 cursor, conn, paleta_id, plan_id, linia, nr_palety, table_pal,
                                 netto_val, stored_netto, data_produkcji, user_login, lokalizacja
+                            )
+                        elif StandaryzacjaReclassificationService.is_standaryzacja_product(prod_name_str):
+                            StandaryzacjaReclassificationService.reclassify_to_pending_delivery(
+                                cursor=cursor,
+                                paleta_id=paleta_id,
+                                plan_id=plan_id,
+                                linia=linia,
+                                nr_palety=nr_palety,
+                                table_pal=table_pal,
+                                product_name=prod_name_str,
+                                netto_val=netto_val,
+                                stored_netto=stored_netto,
+                                data_produkcji=data_produkcji,
+                                user_login=user_login,
+                                nr_partii=nr_partii or '',
+                                data_przydatnosci=data_przydatnosci or '',
                             )
                         else:
                             from app.services.pallets.finished_goods_receipt import FinishedGoodsReceipt

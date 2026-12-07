@@ -95,7 +95,8 @@ def validate_pallet_dates(production, expiry):
 
 
 def delivery_pallet_type(item):
-    aliases = {'surowiec': 'surowiec', 'opakowanie': 'opakowanie', 'dodatek': 'dodatek',
+    aliases = {'surowiec': 'surowiec', 'półprodukt': 'surowiec', 'polprodukt': 'surowiec',
+               'opakowanie': 'opakowanie', 'dodatek': 'dodatek',
                'wyrob_gotowy': 'wyrob_gotowy', 'wyrób gotowy': 'wyrob_gotowy',
                'wyrob gotowy': 'wyrob_gotowy', 'magazyn': 'wyrob_gotowy', 'produkcja': 'wyrob_gotowy'}
     explicit = [str(item.get(key) or '').strip().casefold()

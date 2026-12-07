@@ -834,6 +834,30 @@ class AcceptanceService:
                 if not math.isfinite(confirmed_netto) or confirmed_netto <= 0:
                     return False, "Brak poprawnej wagi netto palety do przyjęcia."
 
+                from app.services.pallets.standaryzacja_reclassification_service import StandaryzacjaReclassificationService
+                prod_name_for_receipt = pallet.get('produkt_nazwa') or pallet.get('produkt') or ''
+                if StandaryzacjaReclassificationService.is_standaryzacja_product(prod_name_for_receipt):
+                    reclass_info = StandaryzacjaReclassificationService.reclassify_to_pending_delivery(
+                        cursor=cursor,
+                        paleta_id=actual_pallet_id,
+                        plan_id=pallet.get('plan_id'),
+                        linia=linia,
+                        nr_palety=pallet.get('nr_palety') or '',
+                        table_pal=table_prod,
+                        product_name=prod_name_for_receipt,
+                        netto_val=confirmed_netto,
+                        stored_netto=pallet.get('waga'),
+                        data_produkcji=str(pallet.get('data_produkcji') or pallet.get('plan_production_date') or pallet.get('data_planu') or ''),
+                        user_login=login,
+                        nr_partii=str(pallet.get('nr_partii') or pallet.get('plan_batch') or ''),
+                        data_przydatnosci=str(pallet.get('data_przydatnosci') or pallet.get('plan_expiry') or ''),
+                    )
+                    conn.commit()
+                    return True, (
+                        f"Paleta {reclass_info['nr_palety']} została przeklasyfikowana na surowiec "
+                        f"'{reclass_info['raw_material_name']}' i przekazana do Oczekujących."
+                    )
+
                 # 2. Update production table status
                 cursor.execute(
                     f"UPDATE {table_prod} SET status = 'w_magazynie', data_potwierdzenia = %s, waga_potwierdzona = %s, potwierdzil_login = %s WHERE id = %s",
