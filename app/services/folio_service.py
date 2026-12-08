@@ -49,6 +49,7 @@ class FolioService:
                        o.nazwa, o.stan_magazynowy AS stan_na_maszynie,
                        o.lokalizacja, o.nr_palety,
                        (SELECT mor.kod_rolki FROM magazyn_opakowania_rolki mor WHERE mor.lp01_opakowanie_id=o.id ORDER BY mor.id DESC LIMIT 1) AS kod_rolki,
+                       (SELECT mtp.waga_worka_kg FROM magazyn_tasmy_przeliczniki mtp WHERE LOWER(TRIM(mtp.nazwa))=LOWER(TRIM(o.nazwa)) LIMIT 1) AS waga_worka_kg,
                        COALESCE(
                            (SELECT mar.komentarz FROM magazyn_agro_ruch mar WHERE mar.surowiec_id=o.id AND mar.typ_ruchu='POBRANIE_NA_MASZYNE' ORDER BY mar.id DESC LIMIT 1),
                            (SELECT mr.komentarz FROM magazyn_ruch mr WHERE mr.surowiec_id=o.id AND mr.typ_ruchu='POBRANIE_NA_MASZYNE' ORDER BY mr.id DESC LIMIT 1)
@@ -66,8 +67,6 @@ class FolioService:
 
             from app.services.mqtt_service import get_latest_data
             from app.services.folio.counter_snapshot import require_global_counter
-            from app.services.film_quantity import conversion_weights, tape_weight_fields
-            weights_map = conversion_weights(cursor)
             latest = get_latest_data()
             try:
                 current_counter = require_global_counter(latest)
@@ -94,8 +93,12 @@ class FolioService:
                     live_zuzyte = current_counter - licznik_start
 
                 szacowane_pozostalo = max(stan_poczatkowy - live_zuzyte, 0)
-                w_fields = tape_weight_fields(r.get('nazwa') or '', szacowane_pozostalo, weights_map)
-                piece_weight_kg = w_fields.get('piece_weight_kg')
+                raw_pw = r.get('waga_worka_kg')
+                try:
+                    piece_weight_kg = float(raw_pw) if raw_pw is not None and float(raw_pw) > 0 else None
+                except (TypeError, ValueError):
+                    piece_weight_kg = None
+                szacowane_pozostalo_kg = round(szacowane_pozostalo * piece_weight_kg, 3) if piece_weight_kg is not None else None
 
                 result.append({
                     'is_prepared': is_prepared,
@@ -119,7 +122,7 @@ class FolioService:
                     'available_remaining_szt': szacowane_pozostalo if is_prepared or (telemetry_fresh and current_counter >= licznik_start) else None,
                     'szacowane_pozostalo': szacowane_pozostalo,
                     'waga_worka_kg': piece_weight_kg,
-                    'szacowane_pozostalo_kg': w_fields.get('weight_kg'),
+                    'szacowane_pozostalo_kg': szacowane_pozostalo_kg,
                 })
             return result
         finally:
@@ -258,14 +261,24 @@ class FolioService:
         pending_labels = label_jobs if label_jobs is not None else []
         cursor = conn.cursor(dictionary=True)
         try:
-            # 1. Pobierz dane podpięcia i rolki
+            # 1. Pobierz dane podpięcia i rolki (w tym powiązaną podrolkę ROL, paletę-matkę i przelicznik kg)
             cursor.execute(
                 """
                 SELECT ap.plan_id, ap.opakowanie_id, ap.stan_poczatkowy, ap.licznik_start,
                        o.nazwa AS opak_nazwa, o.stan_magazynowy AS stan_na_maszynie,
-                       o.nr_palety AS opak_sscc
+                       o.nr_palety AS opak_sscc,
+                       mor.id AS subroll_id, mor.kod_rolki AS subroll_kod, mor.nr_rolki AS subroll_nr,
+                       mp.nr_palety AS parent_sscc, mp.nr_partii AS parent_partia,
+                       mp.data_produkcji AS parent_data_produkcji, mp.data_przydatnosci AS parent_data_przydatnosci,
+                       (SELECT mtp.waga_worka_kg FROM magazyn_tasmy_przeliczniki mtp
+                        WHERE LOWER(TRIM(mtp.nazwa)) = LOWER(TRIM(o.nazwa)) LIMIT 1) AS waga_worka_kg
                 FROM agro_plan_opakowania ap
                 JOIN magazyn_opakowania o ON ap.opakowanie_id = o.id
+                LEFT JOIN magazyn_opakowania_rolki mor ON mor.id = (
+                    SELECT r2.id FROM magazyn_opakowania_rolki r2
+                    WHERE r2.lp01_opakowanie_id = o.id ORDER BY r2.id DESC LIMIT 1
+                )
+                LEFT JOIN magazyn_opakowania mp ON mp.id = mor.parent_opakowanie_id
                 WHERE ap.id = %s AND ap.is_active = TRUE FOR UPDATE
                 """,
                 (link_id,)
@@ -396,63 +409,40 @@ class FolioService:
                     (opakowanie_id,)
                 )
 
-            # 7. Resolve linked sub-roll (ROL...) & mother pallet so label + history keep original identity
-            from app.services.film_quantity import conversion_weights, tape_weight_fields
-            weights_map = conversion_weights(cursor)
-            rem_weight_fields = tape_weight_fields(opak_nazwa, pozostalo_szt, weights_map) if pozostalo_szt > 0 else {}
-            rem_weight_kg = rem_weight_fields.get('weight_kg')
-
-            sub_roll = None
+            # 7. Resolve linked sub-roll (ROL...) & mother pallet from initial locked query (zero extra fetchone calls)
+            raw_pw = link.get('waga_worka_kg')
             try:
-                cursor.execute(
-                    "SELECT id, parent_opakowanie_id, kod_rolki, nr_rolki "
-                    "FROM magazyn_opakowania_rolki WHERE lp01_opakowanie_id = %s ORDER BY id DESC LIMIT 1",
-                    (opakowanie_id,),
-                )
-                sub_roll = cursor.fetchone()
-            except Exception as sub_err:
-                if getattr(sub_err, 'errno', None) != 1146:
-                    raise
+                piece_weight_kg = float(raw_pw) if raw_pw is not None and float(raw_pw) > 0 else None
+            except (TypeError, ValueError):
+                piece_weight_kg = None
+            rem_weight_kg = round(float(pozostalo_szt) * piece_weight_kg, 3) if (pozostalo_szt > 0 and piece_weight_kg is not None) else None
+            rem_weight_fields = (
+                {'weight_kg': rem_weight_kg, 'piece_weight_kg': piece_weight_kg}
+                if rem_weight_kg is not None
+                else {}
+            )
 
-            parent_row = None
-            parent_sscc = ''
-            if sub_roll and sub_roll.get('parent_opakowanie_id'):
-                cursor.execute(
-                    "SELECT id, nr_palety, nr_partii, data_produkcji, data_przydatnosci, linia "
-                    "FROM magazyn_opakowania WHERE id = %s LIMIT 1",
-                    (sub_roll['parent_opakowanie_id'],),
-                )
-                parent_row = cursor.fetchone()
-                if parent_row:
-                    parent_sscc = str(parent_row.get('nr_palety') or f"OPK-{parent_row['id']}").strip()
+            subroll_id = link.get('subroll_id')
+            subroll_kod = str(link.get('subroll_kod') or '').strip()
+            subroll_nr = link.get('subroll_nr')
+            parent_sscc = str(link.get('parent_sscc') or '').strip()
+
+            if subroll_id:
                 try:
                     if pozostalo_szt > 0:
                         cursor.execute(
                             "UPDATE magazyn_opakowania_rolki SET ilosc_szt = %s, waga_kg = %s, updated_at = NOW() WHERE id = %s",
-                            (int(round(pozostalo_szt)), rem_weight_kg, sub_roll['id']),
+                            (int(round(pozostalo_szt)), rem_weight_kg, subroll_id),
                         )
                     else:
                         cursor.execute(
                             "UPDATE magazyn_opakowania_rolki SET ilosc_szt = 0, waga_kg = 0, status = 'ZUZYTA', updated_at = NOW() WHERE id = %s",
-                            (sub_roll['id'],),
+                            (subroll_id,),
                         )
                 except Exception:
                     pass
-            else:
-                source_meta = FolioLedgerWriter.find_roll_source_metadata(cursor, int(opakowanie_id))
-                parent_sscc = str(source_meta.get('source_sscc') or '').strip()
-                src_id = source_meta.get('source_id')
-                if src_id:
-                    cursor.execute(
-                        "SELECT id, nr_palety, nr_partii, data_produkcji, data_przydatnosci, linia "
-                        "FROM magazyn_opakowania WHERE id = %s LIMIT 1",
-                        (int(src_id),),
-                    )
-                    parent_row = cursor.fetchone()
-                    if parent_row and not parent_sscc:
-                        parent_sscc = str(parent_row.get('nr_palety') or '').strip()
 
-            canonical_roll_code = str((sub_roll or {}).get('kod_rolki') or initial_sscc).strip()
+            canonical_roll_code = subroll_kod or initial_sscc
 
             # 8. Write unified movement and pallet history records
             FolioLedgerWriter.record_foil_closure(
@@ -508,8 +498,8 @@ class FolioService:
                     rolka_dane = cursor.fetchone() or {}
                     from app.utils.pallet_id import is_valid_pallet_id, generate_pallet_id
 
-                    if sub_roll and sub_roll.get('kod_rolki'):
-                        sscc = str(sub_roll['kod_rolki']).strip()
+                    if subroll_kod:
+                        sscc = subroll_kod
                         if str(rolka_dane.get('nr_palety') or '').strip() != sscc:
                             cursor.execute(
                                 "UPDATE magazyn_opakowania SET nr_palety = %s WHERE id = %s",
@@ -521,21 +511,21 @@ class FolioService:
                             sscc = generate_pallet_id('AGRO', 'opakowanie')
                             cursor.execute("UPDATE magazyn_opakowania SET nr_palety = %s WHERE id = %s", (sscc, opakowanie_id))
 
-                    raw_partia = (parent_row or {}).get('nr_partii') or rolka_dane.get('nr_partii')
+                    raw_partia = link.get('parent_partia') or rolka_dane.get('nr_partii')
                     if parent_sscc:
                         batch_base = str(raw_partia).strip() if raw_partia else f"MATKA:{parent_sscc[-8:]}"
                         partia_label = f"{batch_base} ({parent_sscc})"
                     else:
                         partia_label = str(raw_partia).strip() if raw_partia else '---'
 
-                    dp = (parent_row or {}).get('data_produkcji') or rolka_dane.get('data_produkcji')
+                    dp = link.get('parent_data_produkcji') or rolka_dane.get('data_produkcji')
                     dp_str = dp.strftime('%d.%m.%Y') if hasattr(dp, 'strftime') else (str(dp)[:10] if dp else '---')
-                    dz = (parent_row or {}).get('data_przydatnosci') or rolka_dane.get('data_przydatnosci')
+                    dz = link.get('parent_data_przydatnosci') or rolka_dane.get('data_przydatnosci')
                     dz_str = dz.strftime('%d.%m.%Y') if hasattr(dz, 'strftime') else (str(dz)[:10] if dz else '---')
 
                     label_data = {
                         **rem_weight_fields,
-                        "id": sub_roll['id'] if sub_roll else opakowanie_id,
+                        "id": subroll_id if subroll_id else opakowanie_id,
                         "nr_palety": sscc,
                         "sscc": sscc,
                         "qr_data": sscc,
@@ -552,8 +542,8 @@ class FolioService:
                         "linia": "AGRO",
                         "lokalizacja": "LP01",
                     }
-                    if sub_roll and sub_roll.get('nr_rolki') is not None:
-                        label_data["nr_rolki"] = int(sub_roll['nr_rolki'])
+                    if subroll_nr is not None:
+                        label_data["nr_rolki"] = int(subroll_nr)
 
                     target_ip = printer['ip'] if printer else None
                     target_name = printer['nazwa'] if printer else None
