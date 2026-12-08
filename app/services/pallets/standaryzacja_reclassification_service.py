@@ -25,25 +25,32 @@ def _add_months(base_date: date, months: int) -> date:
     return date(year, month, day)
 
 
-def _resolve_expiry_date(production_date_str: str, explicit_expiry: str, plan_shelf_life: str) -> str:
-    formatted_explicit = _format_date(explicit_expiry) if explicit_expiry else ""
-    if formatted_explicit:
-        return formatted_explicit
+def _try_iso_date(val) -> str:
+    formatted = _format_date(val) if val else ""
+    if not formatted:
+        return ""
+    try:
+        return date.fromisoformat(formatted).isoformat()
+    except ValueError:
+        return ""
 
-    formatted_prod = _format_date(production_date_str) if production_date_str else ""
-    shelf_text = str(plan_shelf_life or "").strip()
+
+def _resolve_expiry_date(production_date_str: str, explicit_expiry: str, plan_shelf_life: str) -> str:
+    iso_explicit = _try_iso_date(explicit_expiry)
+    if iso_explicit:
+        return iso_explicit
+
+    formatted_prod = _try_iso_date(production_date_str)
+    shelf_text = str(explicit_expiry or plan_shelf_life or "").strip()
     if not formatted_prod or not shelf_text:
         return ""
 
-    # If plan_shelf_life is already a date string, return it directly.
-    direct_date = _format_date(shelf_text)
+    # If plan_shelf_life is already a real ISO/formatted date string, return it directly.
+    direct_date = _try_iso_date(shelf_text)
     if direct_date:
         return direct_date
 
-    try:
-        prod_dt = date.fromisoformat(formatted_prod)
-    except ValueError:
-        return ""
+    prod_dt = date.fromisoformat(formatted_prod)
 
     m_match = _MONTHS_RE.search(shelf_text)
     if m_match:
