@@ -52,6 +52,11 @@ def test_close_roll_prints_duplicate_subroll_label_with_same_sscc_and_mother_lin
             'plan_id': 454, 'opakowanie_id': 284, 'stan_poczatkowy': 600.0,
             'licznik_start': 1000, 'opak_nazwa': 'Polmlek Pomarańczowy',
             'stan_na_maszynie': 600.0, 'opak_sscc': 'OPK000001796300939780',
+            'subroll_id': 8, 'subroll_kod': 'ROL000179629683048562', 'subroll_nr': 1,
+            'parent_sscc': 'OPK000001791538893835', 'parent_partia': 'PART-42',
+            'parent_data_produkcji': date(2026, 11, 10),
+            'parent_data_przydatnosci': date(2027, 11, 10),
+            'waga_worka_kg': Decimal('0.152'),
         }]),
         (lambda sql, p: 'FROM plan_produkcji_agro WHERE id' in sql, [{
             'data_planu': date(2026, 12, 3), 'produkt': 'Polmlek 25kg',

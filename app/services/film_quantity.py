@@ -61,7 +61,12 @@ def conversion_weights(cursor=None):
         cursor.execute('SELECT nazwa,waga_worka_kg FROM magazyn_tasmy_przeliczniki')
         result = {}
         for row in cursor.fetchall():
-            name, value = (row['nazwa'],row['waga_worka_kg']) if isinstance(row,dict) else row[:2]
+            if isinstance(row, dict):
+                if 'nazwa' not in row or 'waga_worka_kg' not in row:
+                    continue
+                name, value = row['nazwa'], row['waga_worka_kg']
+            else:
+                name, value = row[:2]
             try:
                 number = decimal_quantity(value)
                 if number > 0: result[str(name).strip().casefold()] = number
