@@ -1,58 +1,32 @@
 """Domain service for automatic reclassification of 'Standaryzacja ...' production pallets."""
 
-from datetime import date, datetime
+from datetime import datetime
 import json
 import re
 import uuid
 
 from app.db import get_table_name
 from app.utils.pallet_id import generate_pallet_id
-from app.utils.pallet_label import _format_date
+from app.utils.pallet_label import _format_date, calculate_expiry_date
 
 
 _STANDARYZACJA_PREFIX_RE = re.compile(r"^\s*standaryzacja\b[\s:\-–—]*", re.IGNORECASE)
-_MONTHS_RE = re.compile(r"(\d+)\s*(?:mies|m-?c|month)", re.IGNORECASE)
-_DAYS_RE = re.compile(r"(\d+)\s*(?:dni|dzień|day)", re.IGNORECASE)
-
-
-def _add_months(base_date: date, months: int) -> date:
-    month_index = base_date.month - 1 + months
-    year = base_date.year + month_index // 12
-    month = month_index % 12 + 1
-    month_days = [31, 29 if (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)) else 28,
-                  31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-    day = min(base_date.day, month_days[month - 1])
-    return date(year, month, day)
 
 
 def _resolve_expiry_date(production_date_str: str, explicit_expiry: str, plan_shelf_life: str) -> str:
-    formatted_explicit = _format_date(explicit_expiry) if explicit_expiry else ""
-    if formatted_explicit:
-        return formatted_explicit
-
+    """Compute ISO expiry date prioritizing the Workowanie plan's termin_przydatnosci."""
     formatted_prod = _format_date(production_date_str) if production_date_str else ""
     shelf_text = str(plan_shelf_life or "").strip()
-    if not formatted_prod or not shelf_text:
-        return ""
+    if shelf_text:
+        computed = calculate_expiry_date(shelf_text, formatted_prod or None, fmt="%Y-%m-%d")
+        if computed:
+            return computed
 
-    # If plan_shelf_life is already a date string, return it directly.
-    direct_date = _format_date(shelf_text)
-    if direct_date:
-        return direct_date
-
-    try:
-        prod_dt = date.fromisoformat(formatted_prod)
-    except ValueError:
-        return ""
-
-    m_match = _MONTHS_RE.search(shelf_text)
-    if m_match:
-        return _add_months(prod_dt, int(m_match.group(1))).isoformat()
-
-    d_match = _DAYS_RE.search(shelf_text)
-    if d_match:
-        from datetime import timedelta
-        return (prod_dt + timedelta(days=int(d_match.group(1)))).isoformat()
+    explicit_text = str(explicit_expiry or "").strip()
+    if explicit_text:
+        computed_explicit = calculate_expiry_date(explicit_text, formatted_prod or None, fmt="%Y-%m-%d")
+        if computed_explicit:
+            return computed_explicit
 
     return ""
 
@@ -62,6 +36,23 @@ def _resolve_package_form(typ_opakowania: str, typ_produkcji: str) -> str:
     if "bigbag" in raw or "big_bag" in raw or "big bag" in raw or "bb" in raw.split():
         return "big_bag"
     return "bags"
+
+
+def _row_to_plan_dict(row) -> dict:
+    if not row:
+        return {}
+    if isinstance(row, dict):
+        return row
+    return {
+        "id": row[0],
+        "sekcja": row[1],
+        "nr_partii": row[2],
+        "data_produkcji": row[3],
+        "data_planu": row[4],
+        "termin_przydatnosci": row[5],
+        "typ_opakowania": row[6],
+        "typ_produkcji": row[7],
+    }
 
 
 class StandaryzacjaReclassificationService:
@@ -83,27 +74,34 @@ class StandaryzacjaReclassificationService:
         return cleaned or text
 
     @staticmethod
-    def _fetch_plan_metadata(cursor, table_plan: str, plan_id: int) -> dict:
-        """Fetch optional batch, dates, and packaging metadata from the production plan."""
+    def _fetch_workowanie_plan_metadata(cursor, table_plan: str, plan_id: int) -> dict:
+        """Fetch metadata from the Workowanie plan (resolving child Workowanie plan if plan_id is Zasyp)."""
+        if not plan_id:
+            return {}
+        select_cols = (
+            "id, sekcja, nr_partii, data_produkcji, data_planu, "
+            "termin_przydatnosci, typ_opakowania, typ_produkcji"
+        )
         try:
-            cursor.execute(
-                f"SELECT nr_partii, data_produkcji, data_planu, termin_przydatnosci, "
-                f"typ_opakowania, typ_produkcji FROM {table_plan} WHERE id = %s",
-                (plan_id,),
-            )
-            row = cursor.fetchone()
-            if not row:
+            cursor.execute(f"SELECT {select_cols} FROM {table_plan} WHERE id = %s", (plan_id,))
+            base = _row_to_plan_dict(cursor.fetchone())
+            if not base:
                 return {}
-            if isinstance(row, dict):
-                return row
-            return {
-                "nr_partii": row[0],
-                "data_produkcji": row[1],
-                "data_planu": row[2],
-                "termin_przydatnosci": row[3],
-                "typ_opakowania": row[4],
-                "typ_produkcji": row[5],
-            }
+
+            if str(base.get("sekcja") or "").strip().lower() != "workowanie":
+                cursor.execute(
+                    f"SELECT {select_cols} FROM {table_plan} "
+                    f"WHERE zasyp_id = %s AND sekcja = 'Workowanie' ORDER BY id DESC LIMIT 1",
+                    (plan_id,),
+                )
+                work_plan = _row_to_plan_dict(cursor.fetchone())
+                if work_plan:
+                    merged = dict(base)
+                    for key, val in work_plan.items():
+                        if val is not None and str(val).strip() != "":
+                            merged[key] = val
+                    return merged
+            return base
         except Exception:
             return {}
 
@@ -125,7 +123,9 @@ class StandaryzacjaReclassificationService:
     ) -> dict:
         """Create an OCZEKUJE delivery in magazyn_dostawy and mark the production pallet as reclassified."""
         table_plan = get_table_name("plan_produkcji", linia)
-        plan_meta = StandaryzacjaReclassificationService._fetch_plan_metadata(cursor, table_plan, plan_id)
+        plan_meta = StandaryzacjaReclassificationService._fetch_workowanie_plan_metadata(
+            cursor, table_plan, plan_id
+        )
 
         raw_material_name = StandaryzacjaReclassificationService.extract_raw_material_name(product_name)
         resolved_sscc = str(nr_palety or "").strip()
@@ -135,8 +135,8 @@ class StandaryzacjaReclassificationService:
 
         resolved_batch = str(nr_partii or plan_meta.get("nr_partii") or "").strip()
         resolved_prod_date = (
-            _format_date(data_produkcji)
-            or _format_date(plan_meta.get("data_produkcji"))
+            _format_date(plan_meta.get("data_produkcji"))
+            or _format_date(data_produkcji)
             or _format_date(plan_meta.get("data_planu"))
             or datetime.now().strftime("%Y-%m-%d")
         )
@@ -167,6 +167,7 @@ class StandaryzacjaReclassificationService:
                 "nr_palety": resolved_sscc,
                 "raw_material_name": raw_material_name,
                 "amount": final_amount,
+                "data_przydatnosci": resolved_expiry,
                 "duplicate": True,
             }
 
@@ -216,8 +217,8 @@ class StandaryzacjaReclassificationService:
         cursor.execute(f"UPDATE {table_pal} SET status = 'przeklasyfikowana' WHERE id = %s", (paleta_id,))
 
         comment = (
-            f"Przeklasyfikowano na półprodukt/surowiec (Standaryzacja): {raw_material_name}. "
-            f"Oczekuje w dostawach ({order_ref})"
+            f"Przeklasyfikowano na półprodukt/surowiec (Standaryzacja): {raw_material_name} "
+            f"(ważność: {resolved_expiry or 'brak'}). Oczekuje w dostawach ({order_ref})"
         )
         cursor.execute(
             """
@@ -233,5 +234,6 @@ class StandaryzacjaReclassificationService:
             "nr_palety": resolved_sscc,
             "raw_material_name": raw_material_name,
             "amount": final_amount,
+            "data_przydatnosci": resolved_expiry,
             "duplicate": False,
         }

@@ -488,9 +488,10 @@ def register_main_reporting_routes(main_bp):
         date_str = request.args.get('data') or str(date.today())
         force_regen = request.args.get('force') == '1'
 
-        # Fast-path: serve existing report PDF immediately if present and not force-regenerated
+        # Fast-path: serve existing report PDF immediately only if layout version matches current build
+        from app.services.report_pdf_version import is_valid_cached_pdf
         expected_pdf = RAPORTY_DIR / f"Raport_{linia}_{date_str}.pdf"
-        if not force_regen and expected_pdf.exists() and expected_pdf.stat().st_size > 1000:
+        if not force_regen and is_valid_cached_pdf(expected_pdf):
             return send_file(
                 expected_pdf,
                 mimetype='application/pdf',
@@ -547,8 +548,9 @@ def register_main_reporting_routes(main_bp):
         linia = (request.args.get('linia') or 'AGRO').strip().upper()
         date_str = request.args.get('data') or str(date.today())
 
+        from app.services.report_pdf_version import is_valid_cached_pdf
         expected_pdf = RAPORTY_DIR / f"Raport_{linia}_{date_str}.pdf"
-        if expected_pdf.exists() and expected_pdf.stat().st_size > 1000:
+        if is_valid_cached_pdf(expected_pdf):
             return send_file(
                 expected_pdf,
                 mimetype='application/pdf',
