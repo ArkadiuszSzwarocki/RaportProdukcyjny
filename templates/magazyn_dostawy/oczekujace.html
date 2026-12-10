@@ -983,7 +983,7 @@
      data-pending-items="{{ pending_scan_items|tojson|forceescape }}" 
      style="display:none;">
 </div>
-<script src="{{ url_for('static', filename='js/magazyn_dostawy/oczekujace/ui.js') }}"></script>
+<script src="{{ url_for('static', filename='js/magazyn_dostawy/oczekujace/ui.js', v=static_version) }}"></script>
 <script src="{{ url_for('static', filename='js/magazyn_dostawy/oczekujace/wg_acceptance.js', v=static_version) }}"></script>
 <script src="{{ url_for('static', filename='js/magazyn_dostawy/oczekujace/transfers_logic.js', v=static_version) }}"></script>
 <script src="{{ url_for('static', filename='js/magazyn_dostawy/oczekujace/location_suggestions.js') }}"></script>

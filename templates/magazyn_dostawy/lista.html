@@ -878,11 +878,25 @@
                                     <span>Przyjmij</span> <span class="material-icons" style="font-size: 14px;">arrow_forward</span>
                                 </a>
                             {% elif d.status == 'COMPLETED' %}
+                                {% set _role_norm = (session.get('rola') or session.get('role') or '')|lower|replace(' ','')|replace('_','')|replace('-','') %}
+                                {% if has_master_access or _role_norm in ('masteradmin', 'admin', 'administrator') %}
+                                <button type="button" class="btn-action-danger-ghost" title="Anuluj zlecenie (Admin)"
+                                        onclick="event.stopPropagation(); cancelTransferOrder('{{ d.id }}', '{{ (d.order_ref or ('RUCH-' ~ d.id[:8]))|replace("'", "\\'") }}');">
+                                    <span class="material-icons" style="font-size: 14px;">close</span> Anuluj
+                                </button>
+                                {% endif %}
                                 <a href="{{ url_for('magazyn_dostawy.raport_przesuniecia', dostawa_id=d.id, linia=linia) }}"
                                    class="btn-action-outline" onclick="event.stopPropagation();">
                                     <span class="material-icons" style="font-size: 14px; color: #2563eb;">description</span> Raport / Etykiety
                                 </a>
                             {% else %}
+                                {% set _role_norm = (session.get('rola') or session.get('role') or '')|lower|replace(' ','')|replace('_','')|replace('-','') %}
+                                {% if d.status != 'CANCELLED' and (has_master_access or _role_norm in ('masteradmin', 'admin', 'administrator')) %}
+                                <button type="button" class="btn-action-danger-ghost" title="Anuluj zlecenie (Admin)"
+                                        onclick="event.stopPropagation(); cancelTransferOrder('{{ d.id }}', '{{ (d.order_ref or ('RUCH-' ~ d.id[:8]))|replace("'", "\\'") }}');">
+                                    <span class="material-icons" style="font-size: 14px;">close</span> Anuluj
+                                </button>
+                                {% endif %}
                                 <a href="{{ url_for('magazyn_dostawy.przyjecie_ruchu', dostawa_id=d.id, linia=linia) }}" 
                                    class="btn-action-outline" onclick="event.stopPropagation();">
                                     <span class="material-icons" style="font-size: 14px;">visibility</span> Szczegóły
@@ -947,12 +961,13 @@ async function cancelTransferOrder(dostawaId, orderRef) {
     try {
         const res = await fetch(`/magazyn-dostawy/api/anuluj/${encodeURIComponent(dostawaId)}`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'}
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({})
         });
         const data = await res.json();
 
         if (!data.success) {
-            safeToast('Błąd: ' + (data.message || 'Nie udało się anulować zlecenia.'), 'danger');
+            safeToast('Błąd: ' + (data.message || data.error || 'Nie udało się anulować zlecenia.'), 'danger');
             return;
         }
 

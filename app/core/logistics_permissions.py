@@ -19,9 +19,13 @@ def enforce_logistics_permissions(default_line='ALL'):
     if request.endpoint in {'magazyn_dostawy.record_document_print', 'magazyn_dostawy.movement_print_history'}:
         # These routes enforce per-document read ACL / MasterAdmin respectively.
         return None
-    payload = request.get_json(silent=True) if request.is_json else request.form
-    if not isinstance(payload, dict) and request.is_json:
-        return jsonify(success=False, error='invalid_payload'), 400
+    if request.is_json:
+        raw_body = request.get_data(cache=True) or b''
+        payload = {} if not raw_body.strip() else request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify(success=False, error='invalid_payload'), 400
+    else:
+        payload = request.form
     if request.endpoint == 'magazyn_dostawy.api_draft_check':
         # This read-only endpoint authorizes each draft separately and filters denied halls.
         return None
@@ -66,10 +70,6 @@ def enforce_logistics_permissions(default_line='ALL'):
         finally:
             if conn is not None:
                 conn.close()
-    if line == 'CENTRALA':
-        line = 'ALL'
-    if line not in {'PSD', 'AGRO', 'OSIP', 'ALL'}:
-        return jsonify(success=False, error='forbidden'), 403
     from flask import session
     from app.decorators import _normalize_role
     from app.core.hall_roles import worker_role
@@ -80,6 +80,10 @@ def enforce_logistics_permissions(default_line='ALL'):
         raw_role in {'admin', 'administrator', 'lider'} or raw_role.startswith('lider') or worker_role(raw_role) in {'admin', 'lider'}
     ):
         return None
+    if line == 'CENTRALA':
+        line = 'ALL'
+    if line not in {'PSD', 'AGRO', 'OSIP', 'ALL'}:
+        return jsonify(success=False, error='forbidden'), 403
     write = request.method not in {'GET', 'HEAD', 'OPTIONS'}
     if line == 'OSIP':
         from app.core.navigation_group_permissions import group_allowed

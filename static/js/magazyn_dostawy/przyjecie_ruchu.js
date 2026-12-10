@@ -181,11 +181,12 @@ async function cancelTransferOrder(dostawaId, orderRef) {
     try {
         const res = await fetch(`/magazyn-dostawy/api/anuluj/${encodeURIComponent(dostawaId)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
         });
         const data = await res.json();
         if (!data.success) {
-            safeToast('Błąd: ' + (data.message || 'Nie udało się anulować zlecenia.'), 'danger');
+            safeToast('Błąd: ' + (data.message || data.error || 'Nie udało się anulować zlecenia.'), 'danger');
             return;
         }
         safeToast(data.message || 'Zlecenie anulowane.', 'success');

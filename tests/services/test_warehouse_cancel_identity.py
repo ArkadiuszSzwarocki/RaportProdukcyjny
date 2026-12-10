@@ -98,6 +98,86 @@ def test_ambiguous_number_is_rejected_before_any_lock_update():
     assert all(not call.args[0].startswith('UPDATE') for call in cursor.execute.call_args_list)
 
 
+def test_enforce_logistics_permissions_allows_empty_json_body_for_cancel():
+    from flask import Flask, request, session
+    from werkzeug.routing import Rule
+    from unittest.mock import patch
+    from app.core.logistics_permissions import enforce_logistics_permissions
+
+    app = Flask(__name__)
+    app.secret_key = 'test'
+    connection = MagicMock()
+    connection.cursor.return_value.fetchone.return_value = {'linia': 'ALL'}
+
+    with app.test_request_context(
+        '/magazyn-dostawy/api/anuluj/doc-1',
+        method='POST',
+        headers={'Content-Type': 'application/json'},
+        data='',
+    ):
+        session['rola'] = 'admin'
+        request.url_rule = Rule('/magazyn-dostawy/api/anuluj/<dostawa_id>', endpoint='magazyn_dostawy.anuluj_dostawe')
+        request.view_args = {'dostawa_id': 'doc-1'}
+        with patch('app.core.logistics_permissions.get_db_connection', return_value=connection):
+            assert enforce_logistics_permissions() is None
+
+    with app.test_request_context(
+        '/magazyn-dostawy/api/anuluj/doc-1',
+        method='POST',
+        headers={'Content-Type': 'application/json'},
+        data='[1, 2]',
+    ):
+        session['rola'] = 'admin'
+        request.url_rule = Rule('/magazyn-dostawy/api/anuluj/<dostawa_id>', endpoint='magazyn_dostawy.anuluj_dostawe')
+        request.view_args = {'dostawa_id': 'doc-1'}
+        resp = enforce_logistics_permissions()
+        assert resp[1] == 400
+
+
+def test_admin_can_force_cancel_completed_delivery_past_blocks(monkeypatch):
+    from flask import Flask, session
+    from app.services.warehouse_order_fulfillment import WarehouseOrderFulfillment
+
+    app = Flask(__name__)
+    app.secret_key = 'test'
+
+    conn = MagicMock()
+    conn.cursor.return_value.fetchall.return_value = []
+    conn.cursor.return_value.fetchone.return_value = {
+        'status': 'COMPLETED',
+        'linia': 'ALL',
+        'order_ref': '558',
+        'lokalizacja_z': 'WIELE',
+        'items': json.dumps([
+            {'id': 'a', 'nr_palety': 'P1', 'sourceSpot': 'BUF', 'originalSpot': 'R010101'},
+            {'id': 'b', 'accepted': True, 'nr_palety': 'P2'},
+        ]),
+    }
+    monkeypatch.setattr(module, 'get_db_connection', lambda: conn)
+    monkeypatch.setattr(module.InternalTransferProcessor, '_find_active_pallet_by_sscc', lambda *a: (None, None, None))
+    monkeypatch.setattr(PalletLockManager, 'set_pallets_blocked', MagicMock(side_effect=ValueError('blocked')))
+
+    sync_calls = []
+    def fake_sync(cursor, transfer_id, items, linia, login):
+        sync_calls.append(items)
+        if items:
+            raise ValueError('Paleta posiada blokadę LAB lub ręczną')
+    monkeypatch.setattr(WarehouseOrderFulfillment, 'sync_transfer', fake_sync)
+
+    with app.test_request_context('/magazyn-dostawy/api/anuluj/doc-1', method='POST'):
+        session['rola'] = 'pracownik'
+        ok, msg = module.DeliveryCancellationService.cancel_dostawa('doc-1', 'worker')
+        assert not ok
+        assert 'zakończonego' in msg
+
+    with app.test_request_context('/magazyn-dostawy/api/anuluj/doc-1', method='POST'):
+        session['rola'] = 'admin'
+        ok, msg = module.DeliveryCancellationService.cancel_dostawa('doc-1', 'admin')
+        assert ok
+        conn.commit.assert_called_once()
+        assert sync_calls == [[{'id': 'b', 'accepted': True, 'nr_palety': 'P2'}], []]
+
+
 def test_connection_failure_is_not_silently_ignored():
     cursor = MagicMock()
     cursor.execute.side_effect = RuntimeError('Connection lost')

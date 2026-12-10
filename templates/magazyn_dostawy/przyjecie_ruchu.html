@@ -49,7 +49,9 @@
                     <span class="material-icons" style="color:#2563eb;">add_circle</span> Dopisz kolejne palety
                 </a>
                 {% endif %}
-                {% if dostawa.status == 'OCZEKUJE' %}
+                {% set _role_norm = (session.get('rola') or session.get('role') or '')|lower|replace(' ','')|replace('_','')|replace('-','') %}
+                {% set _is_admin_cancel = has_master_access or _role_norm in ('masteradmin', 'admin', 'administrator') %}
+                {% if dostawa.status == 'OCZEKUJE' or (_is_admin_cancel and dostawa.status != 'CANCELLED') %}
                 <button type="button" class="btn-premium-outline"
                     onclick="cancelTransferOrder('{{ dostawa.id }}', '{{ (dostawa.order_ref or ('RUCH-' ~ dostawa.id[:8]))|replace("'", "\\'") }}')">
                     <span class="material-icons">cancel</span> Anuluj zlecenie

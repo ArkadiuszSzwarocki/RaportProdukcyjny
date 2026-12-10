@@ -52,11 +52,12 @@ async function cancelTransferOrder(dostawaId, orderRef) {
     try {
         const res = await fetch(`/magazyn-dostawy/api/anuluj/${encodeURIComponent(dostawaId)}`, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'}
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({})
         });
         const data = await res.json();
         if (!data.success) {
-            AppDialog.alert(data.message || 'Nie udało się anulować zlecenia.');
+            AppDialog.alert(data.message || data.error || 'Nie udało się anulować zlecenia.');
             return;
         }
         location.reload();
