@@ -589,7 +589,7 @@
                 palletInfoBox.style.border = '1px solid #d9e2ec';
                 palletInfoBox.textContent = '🔍 Sprawdzanie palety w magazynie...';
 
-                fetch('/api/zuzycie/lookup', {
+                fetch('/warehouse-v2/api/zuzycie/lookup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ code: code, linia: liniaInput })
