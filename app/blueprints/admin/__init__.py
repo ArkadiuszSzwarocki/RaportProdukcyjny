@@ -18,6 +18,7 @@ from .email_history import register_admin_email_history_routes
 from .tank_settings import register_admin_tank_settings_routes
 from .user_permissions import register_user_permissions_routes
 from .process_flow import register_admin_process_flow_routes
+from .tsc_labels import register_tsc_label_routes
 from app.db import create_notification_for_login, list_online_users
 from app.core.hall_roles import with_hall_roles
 
@@ -44,6 +45,7 @@ register_admin_email_history_routes(admin_bp)
 register_admin_tank_settings_routes(admin_bp)
 register_user_permissions_routes(admin_bp)
 register_admin_process_flow_routes(admin_bp)
+register_tsc_label_routes(admin_bp)
 
 register_users_center_routes(admin_bp)
 

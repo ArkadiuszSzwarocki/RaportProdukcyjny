@@ -1,0 +1,287 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="container-fluid" style="max-width: 1120px; margin: 20px auto; padding: 0 16px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+    <div>
+      <h2 style="margin:0; font-size:1.5rem; color:#0f172a; display:flex; align-items:center; gap:8px;">
+        <span class="material-icons" style="color:#1d4ed8;">print</span>
+        Etykiety drukarki TSC MH341
+      </h2>
+      <div style="color:#64748b; font-size:0.9rem; margin-top:4px;">
+        Adres drukarki: <strong id="tscIpLabel">{{ tsc_ip }}</strong>
+        <span id="tscPrinterInfo" style="margin-left:8px;"></span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span id="tscStatusBadge" style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; font-size:0.82rem; font-weight:700; background:#e2e8f0; color:#334155;">
+        Sprawdzanie...
+      </span>
+      <button type="button" id="btnTscRefresh" class="btn-action" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; padding:8px 14px; border-radius:8px; font-weight:600; cursor:pointer;">
+        🔄 Odśwież
+      </button>
+    </div>
+  </div>
+
+  <!-- Upload card -->
+  <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:18px; margin-bottom:20px; box-shadow:0 1px 3px rgba(15,23,42,0.05);">
+    <h3 style="margin:0 0 12px 0; font-size:1.05rem; color:#0f172a;">➕ Wyślij etykietę na drukarkę</h3>
+    <form id="tscUploadForm" style="display:grid; grid-template-columns: minmax(160px, 210px) 1fr auto; gap:12px; align-items:end;">
+      <div>
+        <label for="tscStorageSelect" style="display:block; font-size:0.85rem; font-weight:600; color:#334155; margin-bottom:4px;">Pamięć docelowa</label>
+        <select id="tscStorageSelect" name="storage" style="width:100%; padding:9px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.95rem;">
+          <option value="CARD" selected>CARD (E:) — zalecane</option>
+          <option value="FLASH">FLASH (F:)</option>
+          <option value="DRAM">DRAM (tymczasowa)</option>
+        </select>
+      </div>
+      <div>
+        <label for="tscFileInput" style="display:block; font-size:0.85rem; font-weight:600; color:#334155; margin-bottom:4px;">Plik etykiety (.BAS, .MMF, .PRN, .TXT)</label>
+        <input type="file" id="tscFileInput" name="file" accept=".bas,.BAS,.mmf,.MMF,.prn,.PRN,.txt,.TXT,.bmp,.BMP,.pcx,.PCX" required style="width:100%; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+      </div>
+      <div>
+        <button type="submit" id="btnTscUpload" style="padding:10px 18px; background:#1d4ed8; color:#fff; border:none; border-radius:8px; font-weight:700; cursor:pointer; white-space:nowrap;">
+          ⬆ Wyślij na drukarkę
+        </button>
+      </div>
+    </form>
+    <div id="tscNamePreview" style="margin-top:8px; font-size:0.82rem; color:#475569; display:none;"></div>
+    <div style="margin-top:8px; font-size:0.8rem; color:#64748b;">
+      Nazwa pliku jest automatycznie normalizowana do bezpiecznego formatu ASCII bez spacji i polskich znaków (np. <code>MILDY_LA.BAS</code>), aby uniknąć uszkodzonych wpisów w pamięci TSC. Pliki systemowe (<code>MENU.MMF</code>, <code>LOGO.LCD</code>) są chronione przed usunięciem i nadpisaniem.
+    </div>
+  </div>
+
+  <!-- Feedback banner -->
+  <div id="tscAlertBox" style="display:none; padding:12px 16px; border-radius:10px; margin-bottom:16px; font-weight:600; font-size:0.92rem;"></div>
+
+  <!-- Files tables -->
+  <div id="tscSectionsContainer" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:16px;">
+    <div style="background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:24px; text-align:center; color:#64748b;">
+      Ładowanie listy plików z drukarki...
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const statusBadge = document.getElementById('tscStatusBadge');
+  const printerInfo = document.getElementById('tscPrinterInfo');
+  const container = document.getElementById('tscSectionsContainer');
+  const alertBox = document.getElementById('tscAlertBox');
+  const fileInput = document.getElementById('tscFileInput');
+  const namePreview = document.getElementById('tscNamePreview');
+  const uploadForm = document.getElementById('tscUploadForm');
+  const btnUpload = document.getElementById('btnTscUpload');
+  const btnRefresh = document.getElementById('btnTscRefresh');
+
+  function showAlert(msg, type) {
+    alertBox.textContent = msg;
+    alertBox.style.display = 'block';
+    if (type === 'error') {
+      alertBox.style.background = '#fef2f2';
+      alertBox.style.color = '#991b1b';
+      alertBox.style.border = '1px solid #fecaca';
+    } else {
+      alertBox.style.background = '#ecfdf5';
+      alertBox.style.color = '#065f46';
+      alertBox.style.border = '1px solid #a7f3d0';
+    }
+  }
+
+  function clearAlert() {
+    alertBox.style.display = 'none';
+  }
+
+  function previewSanitizedName(raw) {
+    const plMap = {'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z','Ą':'A','Ć':'C','Ę':'E','Ł':'L','Ń':'N','Ó':'O','Ś':'S','Ź':'Z','Ż':'Z'};
+    let base = String(raw || '').replace(/.*[\\/]/, '').trim();
+    base = base.replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, ch => plMap[ch] || ch);
+    base = base.normalize('NFKD').replace(/[^\x00-\x7F]/g, '');
+    let stem = base, ext = '.BAS';
+    if (base.includes('.')) {
+      const idx = base.lastIndexOf('.');
+      stem = base.slice(0, idx);
+      ext = '.' + base.slice(idx + 1).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    }
+    stem = stem.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^[_-]+|[_-]+$/g, '').toUpperCase().slice(0, 28);
+    return stem ? (stem + ext) : '';
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) {
+        namePreview.style.display = 'none';
+        return;
+      }
+      const clean = previewSanitizedName(f.name);
+      namePreview.style.display = 'block';
+      namePreview.innerHTML = 'Docelowa nazwa na drukarce: <code>' + (clean || '(nieprawidłowa)') + '</code> (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)';
+    });
+  }
+
+  function renderSections(data) {
+    const sections = (data && data.sections) || {};
+    const order = [
+      { key: 'CARD', title: 'CARD Device (E:)', subtitle: 'Główna pamięć kart etykiet' },
+      { key: 'FLASH', title: 'FLASH Device (F:)', subtitle: 'Pamięć wewnętrzna drukarki' },
+      { key: 'DRAM', title: 'DRAM Device', subtitle: 'Pamięć tymczasowa' },
+      { key: 'SYSTEM', title: 'SYSTEM Device', subtitle: 'Pliki systemowe (tylko odczyt)' }
+    ];
+
+    container.innerHTML = '';
+    order.forEach(sec => {
+      const files = sections[sec.key] || [];
+      if (sec.key === 'DRAM' && files.length === 0) return;
+
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden; box-shadow:0 1px 3px rgba(15,23,42,0.05);';
+
+      const header = document.createElement('div');
+      header.style.cssText = 'padding:12px 16px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;';
+      header.innerHTML = '<div><strong style="color:#0f172a;">' + sec.title + '</strong><div style="font-size:0.78rem; color:#64748b;">' + sec.subtitle + '</div></div>' +
+                         '<span style="font-size:0.8rem; font-weight:700; color:#334155; background:#e2e8f0; padding:2px 8px; border-radius:999px;">' + files.length + '</span>';
+      card.appendChild(header);
+
+      const body = document.createElement('div');
+      if (files.length === 0) {
+        body.innerHTML = '<div style="padding:18px; text-align:center; color:#94a3b8; font-size:0.9rem;">Brak plików</div>';
+      } else {
+        const table = document.createElement('table');
+        table.style.cssText = 'width:100%; border-collapse:collapse; font-size:0.9rem;';
+        files.forEach(item => {
+          const tr = document.createElement('tr');
+          tr.style.borderBottom = '1px solid #f1f5f9';
+
+          const tdName = document.createElement('td');
+          tdName.style.cssText = 'padding:10px 14px; font-weight:600; color:#1e293b; word-break:break-all;';
+          tdName.textContent = item.name;
+
+          const tdSize = document.createElement('td');
+          tdSize.style.cssText = 'padding:10px 8px; color:#64748b; white-space:nowrap; text-align:right; font-size:0.85rem;';
+          tdSize.textContent = item.size || '';
+
+          const tdAct = document.createElement('td');
+          tdAct.style.cssText = 'padding:10px 14px; text-align:right; white-space:nowrap;';
+          if (item.protected) {
+            tdAct.innerHTML = '<span style="font-size:0.78rem; font-weight:700; color:#64748b; background:#f1f5f9; padding:3px 8px; border-radius:6px;">🔒 Chroniony</span>';
+          } else {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = '🗑 Usuń';
+            btn.style.cssText = 'padding:4px 10px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:6px; font-weight:600; font-size:0.82rem; cursor:pointer;';
+            btn.addEventListener('click', () => deleteTscFile(sec.key, item.name));
+            tdAct.appendChild(btn);
+          }
+
+          tr.appendChild(tdName);
+          tr.appendChild(tdSize);
+          tr.appendChild(tdAct);
+          table.appendChild(tr);
+        });
+        body.appendChild(table);
+      }
+      card.appendChild(body);
+      container.appendChild(card);
+    });
+  }
+
+  async function loadFiles() {
+    clearAlert();
+    statusBadge.textContent = 'Łączenie...';
+    statusBadge.style.background = '#e2e8f0';
+    statusBadge.style.color = '#334155';
+    try {
+      const resp = await fetch('/api/tsc-etykiety/files');
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        statusBadge.textContent = '● Offline / Błąd mostka';
+        statusBadge.style.background = '#fee2e2';
+        statusBadge.style.color = '#991b1b';
+        showAlert(data.message || 'Nie udało się pobrać listy plików z drukarki.', 'error');
+        container.innerHTML = '<div style="background:#fff; border:1px solid #fecaca; border-radius:12px; padding:24px; text-align:center; color:#991b1b;">Brak połączenia z drukarką przez Print Bridge. Upewnij się, że lokalny serwer wydruku (Print Bridge) w sieci 192.168.1.x jest uruchomiony w najnowszej wersji.</div>';
+        return;
+      }
+      statusBadge.textContent = '● Połączono (' + (data.source === 'http' ? 'HTTP' : 'TSPL') + ')';
+      statusBadge.style.background = '#dcfce7';
+      statusBadge.style.color = '#166534';
+      const parts = [];
+      if (data.info && data.info.version) parts.push(data.info.version);
+      if (data.info && data.info.serial) parts.push('S/N: ' + data.info.serial);
+      printerInfo.textContent = parts.length ? ('| ' + parts.join(' · ')) : '';
+      renderSections(data);
+    } catch (err) {
+      statusBadge.textContent = '● Błąd sieci';
+      statusBadge.style.background = '#fee2e2';
+      statusBadge.style.color = '#991b1b';
+      showAlert('Błąd połączenia z serwerem aplikacji.', 'error');
+    }
+  }
+
+  async function deleteTscFile(storage, filename) {
+    const confirmed = (typeof AppDialog !== 'undefined' && AppDialog.confirm)
+      ? await AppDialog.confirm('Czy na pewno usunąć etykietę "' + filename + '" z pamięci ' + storage + '?')
+      : window.confirm('Czy na pewno usunąć etykietę "' + filename + '" z pamięci ' + storage + '?');
+    if (!confirmed) return;
+
+    clearAlert();
+    try {
+      const resp = await fetch('/api/tsc-etykiety/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storage: storage, filename: filename })
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.success) {
+        showAlert(data.message || 'Nie udało się usunąć pliku.', 'error');
+        return;
+      }
+      showAlert(data.message || 'Usunięto plik.', 'success');
+      setTimeout(loadFiles, 500);
+    } catch (err) {
+      showAlert('Błąd połączenia podczas usuwania pliku.', 'error');
+    }
+  }
+
+  if (uploadForm) {
+    uploadForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const f = fileInput && fileInput.files && fileInput.files[0];
+      if (!f) {
+        showAlert('Wybierz plik do wysłania.', 'error');
+        return;
+      }
+      clearAlert();
+      btnUpload.disabled = true;
+      btnUpload.textContent = 'Wysyłanie...';
+      try {
+        const fd = new FormData();
+        fd.append('storage', document.getElementById('tscStorageSelect').value);
+        fd.append('file', f);
+        const resp = await fetch('/api/tsc-etykiety/upload', {
+          method: 'POST',
+          body: fd
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.success) {
+          showAlert(data.message || 'Nie udało się wysłać pliku.', 'error');
+          return;
+        }
+        showAlert(data.message || 'Wysłano etykietę na drukarkę.', 'success');
+        fileInput.value = '';
+        namePreview.style.display = 'none';
+        setTimeout(loadFiles, 600);
+      } catch (err) {
+        showAlert('Błąd połączenia podczas wysyłania pliku.', 'error');
+      } finally {
+        btnUpload.disabled = false;
+        btnUpload.textContent = '⬆ Wyślij na drukarkę';
+      }
+    });
+  }
+
+  if (btnRefresh) btnRefresh.addEventListener('click', loadFiles);
+  loadFiles();
+})();
+</script>
+{% endblock %}

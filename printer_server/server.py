@@ -594,6 +594,92 @@ def drukuj_pdf():
             pass
 
 
+def _tsc_module():
+    try:
+        from printer_server import tsc_files
+    except ModuleNotFoundError:
+        import tsc_files
+    return tsc_files
+
+
+def _resolve_tsc_ip(requested_ip=None):
+    """Resolve TSC MH341 printer IP against configured allowlist (default TSC_MH341_IP=192.168.1.17)."""
+    default_tsc_ip = str(os.getenv('TSC_MH341_IP') or '192.168.1.17').strip()
+    allowed = set()
+    if default_tsc_ip:
+        try:
+            allowed.add(_normalize_network_target(default_tsc_ip)[0])
+        except ValueError:
+            pass
+    for value in PRINTER_IP_MAP.values():
+        clean_value = str(value or '').strip()
+        if not clean_value or clean_value.upper() == 'USB':
+            continue
+        try:
+            allowed.add(_normalize_network_target(clean_value)[0])
+        except ValueError:
+            continue
+
+    candidate = str(requested_ip or default_tsc_ip).strip()
+    if not candidate:
+        raise ValueError('Brak skonfigurowanego adresu IP drukarki TSC.')
+    host, _port = _normalize_network_target(candidate)
+    if allowed and host not in allowed:
+        raise ValueError(f'Adres IP {host} nie znajduje się na dozwolonej liście drukarek TSC.')
+    return host
+
+
+@app.route('/tsc/files', methods=['GET'])
+@_require_bridge_auth
+def tsc_list_files():
+    try:
+        ip = _resolve_tsc_ip(request.args.get('ip'))
+        result = _tsc_module().list_files(ip)
+        return jsonify({'success': True, **result}), 200
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    except Exception as exc:
+        logger.exception('TSC list_files failed')
+        return jsonify({'success': False, 'message': str(exc)}), 502
+
+
+@app.route('/tsc/files/upload', methods=['POST'])
+@_require_bridge_auth
+def tsc_upload_file():
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'message': 'Brak pliku do wysłania.'}), 400
+    uploaded = request.files['file']
+    storage = str(request.form.get('storage') or 'CARD').strip().upper()
+    filename = str(request.form.get('filename') or uploaded.filename or '').strip()
+    try:
+        ip = _resolve_tsc_ip(request.form.get('ip'))
+        content = uploaded.read(5 * 1024 * 1024 + 1)
+        result = _tsc_module().upload_file(ip, storage, filename, content)
+        return jsonify({'success': True, 'message': f"Wysłano plik {result['filename']} na {result['storage']}.", **result}), 200
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    except Exception as exc:
+        logger.exception('TSC upload_file failed')
+        return jsonify({'success': False, 'message': str(exc)}), 502
+
+
+@app.route('/tsc/files/delete', methods=['POST'])
+@_require_bridge_auth
+def tsc_delete_file():
+    payload = request.get_json(silent=True) or {}
+    storage = str(payload.get('storage') or 'CARD').strip().upper()
+    filename = str(payload.get('filename') or '').strip()
+    try:
+        ip = _resolve_tsc_ip(payload.get('ip'))
+        result = _tsc_module().delete_file(ip, storage, filename)
+        return jsonify({'success': True, 'message': f"Usunięto plik {result['filename']} z {result['storage']}.", **result}), 200
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)}), 400
+    except Exception as exc:
+        logger.exception('TSC delete_file failed')
+        return jsonify({'success': False, 'message': str(exc)}), 502
+
+
 if __name__ == '__main__':
     bind_host = str(os.getenv('PRINTER_BRIDGE_HOST') or '127.0.0.1').strip()
     port = _read_int_env('PRINTER_BRIDGE_PORT', 3001, minimum=1, maximum=65535)
