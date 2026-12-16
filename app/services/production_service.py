@@ -244,7 +244,8 @@ class ProductionService:
                        COALESCE(p.start_checklist_operator_login, ''),
                        p.start_checklist_operator_at,
                        COALESCE(p.start_checklist_quality_login, ''),
-                       p.start_checklist_quality_at
+                       p.start_checklist_quality_at,
+                       COALESCE(p.nr_partii, '')
                 FROM {table_plan} p
                 LEFT JOIN magazyn_opakowania o ON p.opakowanie_id = o.id
                 LEFT JOIN magazyn_opakowania eo
@@ -266,6 +267,7 @@ class ProductionService:
                     row[6],
                     row[7] or '',
                     row[8],
+                    row[9] or '',
                 )
                 for row in cursor.fetchall()
             }
@@ -273,7 +275,7 @@ class ProductionService:
             _logger.warning("Unable to load AGRO start requirements metadata: %s", exc)
 
         for p in plan_dnia:
-            while len(p) < 27:
+            while len(p) < 32:
                 p.append(None)
             (
                 opak_id,
@@ -284,7 +286,8 @@ class ProductionService:
                 checklist_operator_at,
                 checklist_quality_login,
                 checklist_quality_at,
-            ) = meta_map.get(p[0], (None, None, '', '', '', None, '', None))
+                nr_partii_val,
+            ) = meta_map.get(p[0], (None, None, '', '', '', None, '', None, ''))
             p[18] = opak_id
             p[19] = etyk_id
             p[20] = opak_name
@@ -294,6 +297,7 @@ class ProductionService:
             p[24] = checklist_quality_login
             p[25] = checklist_quality_at
             p[26] = bool(checklist_operator_login and checklist_operator_at and checklist_quality_login and checklist_quality_at)
+            p[31] = nr_partii_val
 
     @staticmethod
     def _aggregate_final_results(dzisiaj, sekcja, linia, plan_dnia, cursor) -> Tuple[List, Dict, int, int]:

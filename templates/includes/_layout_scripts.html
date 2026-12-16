@@ -342,13 +342,17 @@
     function openAgroWorkowanieChecklist(form, productName) {
         var requiredFolia = (form.getAttribute('data-required-opakowanie') || '').trim();
         var requiredEtykieta = (form.getAttribute('data-required-etykieta') || '').trim();
+        var plannedNrPartii = (form.getAttribute('data-planned-nr-partii') || '').trim();
         var typProdukcji = (form.getAttribute('data-typ-produkcji') || '').trim().toLowerCase();
         var productNameLc = (productName || '').toLowerCase();
         var isBigBag = typProdukcji.includes('big') || productNameLc.includes('bb') || (productNameLc.includes('big') && productNameLc.includes('bag'));
+        var hasFolia = Boolean(requiredFolia && requiredFolia !== '-');
+        var hasEtykieta = Boolean(requiredEtykieta && requiredEtykieta !== '-');
+        var isNoLabelPlan = (!hasEtykieta && Boolean(plannedNrPartii));
 
         if (!isBigBag) {
-            if (!requiredFolia || !requiredEtykieta) {
-                window.safeAlert('Błąd', '❌ Start zlecenia zablokowany: w planie brakuje wymaganej folii lub etykiety.');
+            if (!hasFolia || (!hasEtykieta && !isNoLabelPlan)) {
+                window.safeAlert('Błąd', '❌ Start zlecenia zablokowany: w planie brakuje wymaganej folii lub etykiety (albo planu bez etykiety z podanym nr partii).');
                 return;
             }
         }
@@ -399,7 +403,11 @@
             etykietaCheck = buildChecklistRow(etykietaText);
         } else {
             foliaCheck = buildChecklistRow('Potwierdzam przygotowanie folii: ' + requiredFolia);
-            etykietaCheck = buildChecklistRow('Potwierdzam przygotowanie etykiety: ' + requiredEtykieta);
+            if (isNoLabelPlan) {
+                etykietaCheck = buildChecklistRow('Potwierdzam produkcję BEZ ETYKIETY (nr partii: ' + plannedNrPartii + ')');
+            } else {
+                etykietaCheck = buildChecklistRow('Potwierdzam przygotowanie etykiety: ' + requiredEtykieta);
+            }
         }
         checklistBox.appendChild(foliaCheck.row);
         checklistBox.appendChild(etykietaCheck.row);
@@ -431,6 +439,8 @@
         nrPartiiInput.style.cssText = 'width:100%;padding:8px 10px;border:1px solid #bcccdc;border-radius:8px;margin-bottom:12px;box-sizing:border-box;';
         if (isCzyszczenie) {
             nrPartiiInput.value = 'CZYSZCZENIE';
+        } else if (plannedNrPartii) {
+            nrPartiiInput.value = plannedNrPartii;
         }
 
         var errorBox = document.createElement('div');

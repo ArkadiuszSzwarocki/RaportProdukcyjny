@@ -69,7 +69,9 @@ class DodajPlanyBatchCommand:
             if sekcja == 'Agro':
                 opakowanie_id_val = plan.get('opakowanie_id')
                 etykieta_id_val = plan.get('etykieta_id')
-                
+                bez_etykiety = bool(plan.get('bez_etykiety'))
+                nr_partii = (plan.get('nr_partii') or '').strip() or None
+
                 opakowanie_id = None
                 if opakowanie_id_val not in (None, '', 'None'):
                     from app.services.folio.folio_queries import FolioQueries
@@ -84,29 +86,32 @@ class DodajPlanyBatchCommand:
                         except Exception as create_err:
                             current_app.logger.warning(f"Failed auto-creating packaging '{name_str}': {create_err}")
                             opakowanie_id = None
-                    
+
                 etykieta_id = None
-                if etykieta_id_val not in (None, '', 'None'):
+                if not bez_etykiety and etykieta_id_val not in (None, '', 'None'):
                     from app.services.folio.label_queries import AgroLabelQueries
                     etykieta_id = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id_val)
 
                 is_czyszczenie = 'czyszczenie' in produkt.lower()
-                if typ_opakowania == 'worki' and not is_czyszczenie and (not opakowanie_id or not etykieta_id):
-                    return False, f'Wiersz {idx}: Dla linii AGRO z workami wyznaczony worek (opakowanie) oraz etykieta są obowiązkowe!'
+                if typ_opakowania == 'worki' and not is_czyszczenie:
+                    if not opakowanie_id:
+                        return False, f'Wiersz {idx}: Dla linii AGRO z workami wyznaczony worek (opakowanie) jest obowiązkowy!'
+                    if not etykieta_id and not nr_partii:
+                        return False, f'Wiersz {idx}: Dla linii AGRO z workami wybierz etykietę albo zaznacz „Bez etykiety” i podaj nr partii!'
 
                 nk_agro = max_seq_map_agro.get('Zasyp', 0) + 1
                 max_seq_map_agro['Zasyp'] = nk_agro
                 cursor.execute(
-                    f'INSERT INTO {table_agro} (data_planu, produkt, tonaz, status, sekcja, kolejnosc, typ_produkcji, nr_receptury, tonaz_rzeczywisty, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
-                    (data_planu, produkt, tonaz, 'zaplanowane', 'Zasyp', nk_agro, typ, nr, 0, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci),
+                    f'INSERT INTO {table_agro} (data_planu, produkt, tonaz, status, sekcja, kolejnosc, typ_produkcji, nr_receptury, tonaz_rzeczywisty, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci, nr_partii) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+                    (data_planu, produkt, tonaz, 'zaplanowane', 'Zasyp', nk_agro, typ, nr, 0, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci, nr_partii),
                 )
 
                 nk_work_agro = max_seq_map_agro.get('Workowanie', 0) + 1
                 max_seq_map_agro['Workowanie'] = nk_work_agro
                 zasyp_id_agro = cursor.lastrowid
                 cursor.execute(
-                    f'INSERT INTO {table_agro} (data_planu, produkt, tonaz, status, sekcja, kolejnosc, typ_produkcji, tonaz_rzeczywisty, zasyp_id, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
-                    (data_planu, produkt, 0, 'zaplanowane', 'Workowanie', nk_work_agro, typ, 0, zasyp_id_agro, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci),
+                    f'INSERT INTO {table_agro} (data_planu, produkt, tonaz, status, sekcja, kolejnosc, typ_produkcji, tonaz_rzeczywisty, zasyp_id, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci, nr_partii) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+                    (data_planu, produkt, 0, 'zaplanowane', 'Workowanie', nk_work_agro, typ, 0, zasyp_id_agro, opakowanie_id, etykieta_id, typ_opakowania, rodzaj_palety, termin_przydatnosci, nr_partii),
                 )
                 continue
 

@@ -144,7 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
         </thead>
         <tbody id="plans-agro-tbody">
             {% for p in plany_agro %}
-            <tr data-plan-id="{{ p.id }}" data-plan-status="{{ p.status }}" data-data-produkcji="{{ p.data_produkcji or '' }}" data-data-planu="{{ p.data_planu or '' }}" data-opakowanie-id="{{ p.opakowanie_id or '' }}" data-etykieta-id="{{ p.etykieta_id or '' }}" data-produkt="{{ p.produkt }}" {% if p.status in ['w toku', 'zawieszone', 'zakonczone'] %}class="plan-locked"{% endif %}>
+            <tr data-plan-id="{{ p.id }}" data-plan-status="{{ p.status }}" data-data-produkcji="{{ p.data_produkcji or '' }}" data-data-planu="{{ p.data_planu or '' }}" data-opakowanie-id="{{ p.opakowanie_id or '' }}" data-etykieta-id="{{ p.etykieta_id or '' }}" data-nr-partii="{{ p.nr_partii or '' }}" data-produkt="{{ p.produkt }}" {% if p.status in ['w toku', 'zawieszone', 'zakonczone'] %}class="plan-locked"{% endif %}>
                 <td class="text-muted font-bold" data-label="Lp.">{{ loop.index }}</td>
                 <td class="planner-order text-center" style="white-space: nowrap; width: 50px; padding: 10px 4px;" data-label="">
                     {% if p.status not in ['w toku', 'zawieszone', 'zakonczone'] and can_manage_plans %}
@@ -159,16 +159,25 @@ document.addEventListener('DOMContentLoaded', function () {
                     {% if p.get('rodzaj_palety') == 'eksportowa' %}
                     <span class="badge-plan-eksport" title="To zlecenie wymaga palet eksportowych">🚢 EKSPORT</span>
                     {% endif %}
-                    {% if p.opakowanie_nazwa or p.etykieta_nazwa %}
-                    <div style="font-size: 0.82em; margin-top: 4px; line-height: 1.4;">
+                    {% if p.opakowanie_nazwa or p.etykieta_nazwa or p.nr_partii %}
+                    <div style="font-size: 0.82em; margin-top: 4px; line-height: 1.5; display: flex; flex-wrap: wrap; gap: 4px;">
                         {% if p.opakowanie_nazwa %}
                         <span style="display: inline-block; background: #e0f2f1; color: #004d40; border: 1px solid #b2dfdb; border-radius: 4px; padding: 1px 6px; font-weight: 500;">
                             Worek: <b>{{ p.opakowanie_nazwa }}</b>
                         </span>
                         {% endif %}
                         {% if p.etykieta_nazwa %}
-                        <span style="display: inline-block; background: #f3e5f5; color: #4a148c; border: 1px solid #e1bee7; border-radius: 4px; padding: 1px 6px; font-weight: 500; margin-left: 4px;">
+                        <span style="display: inline-block; background: #f3e5f5; color: #4a148c; border: 1px solid #e1bee7; border-radius: 4px; padding: 1px 6px; font-weight: 500;">
                             Etykieta: <b>{{ p.etykieta_nazwa }}</b>
+                        </span>
+                        {% elif p.nr_partii %}
+                        <span style="display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 4px; padding: 1px 6px; font-weight: 700;">
+                            Bez etykiety
+                        </span>
+                        {% endif %}
+                        {% if p.nr_partii %}
+                        <span style="display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; border-radius: 4px; padding: 1px 6px; font-weight: 600;">
+                            Partia: <b>{{ p.nr_partii }}</b>
                         </span>
                         {% endif %}
                     </div>
@@ -888,6 +897,8 @@ document.addEventListener('DOMContentLoaded', function () {
         var dataProdukcji = tr.getAttribute('data-data-produkcji') || '';
         var opakowanieId = tr.getAttribute('data-opakowanie-id') || '';
         var etykietaId = tr.getAttribute('data-etykieta-id') || '';
+        var nrPartii = tr.getAttribute('data-nr-partii') || '';
+        var bezEtykietyInit = (!etykietaId && Boolean(nrPartii));
         var rodzajPalety = tr.getAttribute('data-rodzaj-palety') || 'krajowa';
 
         var html = '<form id="editForm_' + id + '" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; margin: 0; padding: 10px 0;">';
@@ -907,13 +918,21 @@ document.addEventListener('DOMContentLoaded', function () {
             html += '  <div id="e_opakowanie_dropdown_' + id + '" class="searchable-select-dropdown" style="display: none;"></div>';
             html += '</div></div>';
 
-            html += '<div class="form-group" style="grid-column: 1 / -1; z-index: 9;"><label style="font-weight: 600; color: #4a148c;">Etykieta (wymagane):</label>';
-            html += '<div class="searchable-select-wrapper" id="wrapper_e_etykieta_' + id + '">';
-            html += '  <span class="input-badge-indicator" id="e_etykieta_indicator_' + id + '"></span>';
-            html += '  <input type="text" id="e_etykieta_search_' + id + '" class="searchable-select-input" placeholder="Wpisz lub wybierz etykietę..." autocomplete="off" style="width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px;">';
-            html += '  <input type="hidden" id="e_etykieta_' + id + '" name="etykieta_id">';
-            html += '  <div id="e_etykieta_dropdown_' + id + '" class="searchable-select-dropdown" style="display: none;"></div>';
-            html += '</div></div>';
+            html += '<div class="form-group" style="grid-column: 1 / -1; z-index: 9;">';
+            html += '  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">';
+            html += '    <label style="font-weight: 600; color: #4a148c; margin:0;">Etykieta:</label>';
+            html += '    <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.85em; font-weight:600; color:#b45309; cursor:pointer; margin:0;">';
+            html += '      <input type="checkbox" id="e_bez_etykiety_' + id + '" ' + (bezEtykietyInit ? 'checked' : '') + ' style="width:auto; margin:0;"> Bez etykiety (podaj partię)';
+            html += '    </label>';
+            html += '  </div>';
+            html += '  <div class="searchable-select-wrapper" id="wrapper_e_etykieta_' + id + '">';
+            html += '    <span class="input-badge-indicator" id="e_etykieta_indicator_' + id + '"></span>';
+            html += '    <input type="text" id="e_etykieta_search_' + id + '" class="searchable-select-input" placeholder="Wpisz lub wybierz etykietę..." autocomplete="off" style="width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px;">';
+            html += '    <input type="hidden" id="e_etykieta_' + id + '" name="etykieta_id">';
+            html += '    <div id="e_etykieta_dropdown_' + id + '" class="searchable-select-dropdown" style="display: none;"></div>';
+            html += '  </div>';
+            html += '</div>';
+            html += '<div class="form-group" id="e_nr_partii_group_' + id + '" style="grid-column: 1 / -1;"><label style="font-weight: 600; color: #0369a1;">Nr partii ' + (bezEtykietyInit ? '<span style="color:#ef4444;">*</span>' : '(opcjonalnie / wymagane bez etykiety)') + ':</label><input type="text" id="e_nr_partii_' + id + '" name="nr_partii" value="' + nrPartii.replace(/"/g, '&quot;') + '" placeholder="Wpisz numer partii..." style="width: 100%; padding: 8px; border: 1px solid ' + (bezEtykietyInit ? '#f59e0b' : '#ccc') + '; border-radius: 4px;"></div>';
             
             // Add style to fix dropdown clipping in this popup
             html += '<style>#quickPopup, #quickPopup .qp-body { overflow: visible !important; }</style>';
@@ -941,6 +960,25 @@ document.addEventListener('DOMContentLoaded', function () {
                     window.setSearchableSelectValue['e_etykieta_' + id](etykietaId);
                 }
             }
+            var bezEtykCb = document.getElementById('e_bez_etykiety_' + id);
+            var syncEditNoLabel = function() {
+                var noLab = Boolean(bezEtykCb && bezEtykCb.checked);
+                var etSearch = document.getElementById('e_etykieta_search_' + id);
+                var etHidden = document.getElementById('e_etykieta_' + id);
+                var etWrap = document.getElementById('wrapper_e_etykieta_' + id);
+                if (noLab) {
+                    if (etHidden) etHidden.value = '';
+                    if (etSearch) { etSearch.value = ''; etSearch.disabled = true; etSearch.placeholder = 'Bez etykiety — podaj nr partii poniżej'; }
+                    if (etWrap) etWrap.style.opacity = '0.55';
+                } else {
+                    if (etSearch) { etSearch.disabled = false; etSearch.placeholder = 'Wpisz lub wybierz etykietę...'; }
+                    if (etWrap) etWrap.style.opacity = '1';
+                }
+            };
+            if (bezEtykCb) {
+                bezEtykCb.addEventListener('change', syncEditNoLabel);
+                syncEditNoLabel();
+            }
         }
 
         setTimeout(function () { var inp = document.getElementById('e_prod_' + id); if (inp) inp.focus(); }, 200);
@@ -959,9 +997,16 @@ document.addEventListener('DOMContentLoaded', function () {
         if (currentLinia.toLowerCase() === 'agro') {
             var opakSel = document.getElementById('e_opakowanie_' + id);
             var etykSel = document.getElementById('e_etykieta_' + id);
+            var bezEtykCb = document.getElementById('e_bez_etykiety_' + id);
+            var nrPartiiInp = document.getElementById('e_nr_partii_' + id);
             if (opakSel && etykSel) {
                 if (opakSel.value) payload.opakowanie_id = parseInt(opakSel.value) || opakSel.value;
-                if (etykSel.value) payload.etykieta_id = parseInt(etykSel.value) || etykSel.value;
+                var isNoLabel = Boolean(bezEtykCb && bezEtykCb.checked);
+                payload.bez_etykiety = isNoLabel;
+                payload.etykieta_id = isNoLabel ? null : (etykSel.value ? (parseInt(etykSel.value) || etykSel.value) : null);
+            }
+            if (nrPartiiInp) {
+                payload.nr_partii = nrPartiiInp.value.trim();
             }
         }
 

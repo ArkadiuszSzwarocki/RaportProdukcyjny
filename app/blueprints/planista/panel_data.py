@@ -222,6 +222,7 @@ def load_agro_plan_rows(cursor, wybrana_data):
                COALESCE(p.uszkodzone_worki, 0) AS uszkodzone_worki,
                COALESCE(p.nazwa_zlecenia, '') AS nazwa_zlecenia,
                p.zasyp_id, p.data_produkcji, p.created_at, p.opakowanie_id, p.etykieta_id,
+               COALESCE(p.nr_partii, '') AS nr_partii,
                o.nazwa AS opakowanie_nazwa,
                COALESCE(eo.nazwa, es.nazwa) AS etykieta_nazwa
         FROM {t_pp_agro} p
@@ -256,6 +257,8 @@ def load_agro_plan_rows(cursor, wybrana_data):
             plany_agro.append(row)
             continue
         target['uszkodzone_worki'] = (target.get('uszkodzone_worki') or 0) + (row.get('uszkodzone_worki') or 0)
+        if not target.get('nr_partii') and row.get('nr_partii'):
+            target['nr_partii'] = row['nr_partii']
         if status_priority.get(row['status'], 0) > status_priority.get(target['status'], 0):
             target['status'] = row['status']
 

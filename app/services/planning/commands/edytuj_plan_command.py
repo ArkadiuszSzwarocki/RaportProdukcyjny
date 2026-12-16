@@ -19,6 +19,11 @@ class EdytujPlanCommand:
         data_produkcji = data.get('data_produkcji')
         opakowanie_id = data.get('opakowanie_id')
         etykieta_id = data.get('etykieta_id')
+        etykieta_provided = 'etykieta_id' in data or 'bez_etykiety' in data
+        bez_etykiety = bool(data.get('bez_etykiety'))
+        nr_partii_provided = 'nr_partii' in data
+        nr_partii_raw = data.get('nr_partii')
+        nr_partii_val = str(nr_partii_raw).strip() if nr_partii_raw is not None and str(nr_partii_raw).strip() else None
         last_seen = data.get('last_updated')
         rodzaj_palety = data.get('rodzaj_palety')
 
@@ -29,12 +34,12 @@ class EdytujPlanCommand:
 
         if linia.upper() == 'AGRO':
             cursor.execute(
-                f"SELECT id, produkt, tonaz, sekcja, data_planu, status, COALESCE(typ_produkcji, ''), COALESCE(nazwa_zlecenia, ''), zasyp_id, COALESCE(typ_zlecenia, ''), data_produkcji, opakowanie_id, etykieta_id, rodzaj_palety, '' as updated_at FROM {table_plan} WHERE id=%s FOR UPDATE",
+                f"SELECT id, produkt, tonaz, sekcja, data_planu, status, COALESCE(typ_produkcji, ''), COALESCE(nazwa_zlecenia, ''), zasyp_id, COALESCE(typ_zlecenia, ''), data_produkcji, opakowanie_id, etykieta_id, rodzaj_palety, '' as updated_at, nr_partii FROM {table_plan} WHERE id=%s FOR UPDATE",
                 (pid,),
             )
         else:
             cursor.execute(
-                f"SELECT id, produkt, tonaz, sekcja, data_planu, status, COALESCE(typ_produkcji, ''), COALESCE(nazwa_zlecenia, ''), zasyp_id, COALESCE(typ_zlecenia, ''), data_produkcji, NULL as opakowanie_id, NULL as etykieta_id, rodzaj_palety, '' as updated_at FROM {table_plan} WHERE id=%s FOR UPDATE",
+                f"SELECT id, produkt, tonaz, sekcja, data_planu, status, COALESCE(typ_produkcji, ''), COALESCE(nazwa_zlecenia, ''), zasyp_id, COALESCE(typ_zlecenia, ''), data_produkcji, NULL as opakowanie_id, NULL as etykieta_id, rodzaj_palety, '' as updated_at, nr_partii FROM {table_plan} WHERE id=%s FOR UPDATE",
                 (pid,),
             )
             
@@ -112,6 +117,9 @@ class EdytujPlanCommand:
             params.append('zaplanowane')
             changes['status'] = {'before': 'zakonczone', 'after': 'zaplanowane'}
 
+        before_nr_partii = (str(before[15]).strip() if len(before) > 15 and before[15] is not None and str(before[15]).strip() else None)
+        effective_nr_partii = nr_partii_val if nr_partii_provided else before_nr_partii
+
         if linia.upper() == 'AGRO':
             from app.services.folio.folio_queries import FolioQueries
             from app.services.folio.label_queries import AgroLabelQueries
@@ -122,20 +130,27 @@ class EdytujPlanCommand:
                 else:
                     opakowanie_id_int = before[11]
 
-                if etykieta_id is not None:
+                if bez_etykiety:
+                    etykieta_id_int = None
+                elif etykieta_id not in (None, '', 'None'):
                     etykieta_id_int = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
+                elif etykieta_provided:
+                    etykieta_id_int = None
                 else:
                     etykieta_id_int = before[12]
 
-                if effective_status not in ('w toku', 'zawieszone') and (not opakowanie_id_int or not etykieta_id_int):
-                    return False, 'Dla zlecenia Workowanie w linii AGRO wyznaczony worek (opakowanie) oraz etykieta są obowiązkowe!', {}, 400
+                if effective_status not in ('w toku', 'zawieszone'):
+                    if not opakowanie_id_int:
+                        return False, 'Dla zlecenia Workowanie w linii AGRO wyznaczony worek (opakowanie) jest obowiązkowy!', {}, 400
+                    if not etykieta_id_int and not effective_nr_partii:
+                        return False, 'Dla zlecenia Workowanie w linii AGRO wybierz etykietę albo zaznacz „Bez etykiety” i podaj nr partii!', {}, 400
 
                 if opakowanie_id is not None and opakowanie_id_int != before[11]:
                     updates.append('opakowanie_id=%s')
                     params.append(opakowanie_id_int)
                     changes['opakowanie_id'] = {'before': before[11], 'after': opakowanie_id_int}
 
-                if etykieta_id is not None and etykieta_id_int != before[12]:
+                if etykieta_provided and etykieta_id_int != before[12]:
                     updates.append('etykieta_id=%s')
                     params.append(etykieta_id_int)
                     changes['etykieta_id'] = {'before': before[12], 'after': etykieta_id_int}
@@ -147,12 +162,19 @@ class EdytujPlanCommand:
                         params.append(opk_int)
                         changes['opakowanie_id'] = {'before': before[11], 'after': opk_int}
 
-                if etykieta_id is not None:
-                    etyk_int = AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
+                if etykieta_provided:
+                    etyk_int = None if (bez_etykiety or etykieta_id in (None, '', 'None')) else AgroLabelQueries.resolve_warehouse_label_id(cursor, etykieta_id)
+                    if bez_etykiety and not effective_nr_partii and effective_status not in ('w toku', 'zawieszone'):
+                        return False, 'Dla zlecenia bez etykiety podanie nr partii jest obowiązkowe!', {}, 400
                     if etyk_int != before[12]:
                         updates.append('etykieta_id=%s')
                         params.append(etyk_int)
                         changes['etykieta_id'] = {'before': before[12], 'after': etyk_int}
+
+        if nr_partii_provided and nr_partii_val != before_nr_partii:
+            updates.append('nr_partii=%s')
+            params.append(nr_partii_val)
+            changes['nr_partii'] = {'before': before_nr_partii, 'after': nr_partii_val}
 
         if data_produkcji is not None:
             data_prod_val = data_produkcji.strip() if data_produkcji and str(data_produkcji).strip() else None
@@ -204,7 +226,7 @@ class EdytujPlanCommand:
                 if (before[3] or '').lower() == 'zasyp':
                     linked_updates = []
                     linked_params = []
-                    for field in ['produkt', 'typ_produkcji', 'nazwa_zlecenia', 'data_planu', 'tonaz', 'opakowanie_id', 'etykieta_id', 'rodzaj_palety']:
+                    for field in ['produkt', 'typ_produkcji', 'nazwa_zlecenia', 'data_planu', 'tonaz', 'opakowanie_id', 'etykieta_id', 'rodzaj_palety', 'nr_partii']:
                         if field in changes:
                             if field == 'tonaz' and (before[9] == 'carry_over_ghost' or 'carry-over' in (before[7] or '').lower()):
                                 continue

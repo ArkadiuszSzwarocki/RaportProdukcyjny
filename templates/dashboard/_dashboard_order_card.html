@@ -81,6 +81,7 @@
                 data-typ-produkcji="{{ (p[9] if p|length > 9 and p[9] else '')|e }}"
                 data-required-opakowanie="{{ (p[20] if p|length > 20 and p[20] else '')|e }}"
                 data-required-etykieta="{{ (p[21] if p|length > 21 and p[21] else '')|e }}"
+                data-planned-nr-partii="{{ (p[31] if p|length > 31 and p[31] else '')|e }}"
                 data-typ-opakowania="{{ (p[14] if p|length > 14 and p[14] else '')|e }}"
                 onsubmit="return confirmStartOrder(this, {{ p[1]|tojson|forceescape }}, '{{ p[0] }}')">
                 <input type="hidden" name="sekcja" value="{{ sekcja }}">
@@ -185,9 +186,25 @@
             {% set folia = p[27] if p|length > 27 else '' %}
             {% set etykieta = p[28] if p|length > 28 else '' %}
             {% set rodzaj_palety = p[29] if p|length > 29 else 'krajowa' %}
+            {% set planned_nr_partii = p[31] if p|length > 31 and p[31] else '' %}
             {% if linia == 'AGRO' %}
             <div class="card-row"><strong>Folia:</strong> <span style="color: #4b5563;">{{ folia or '- brak -' }}</span></div>
-            <div class="card-row"><strong>Etykieta:</strong> <span style="color: #4b5563;">{{ etykieta or '- brak -' }}</span></div>
+            <div class="card-row">
+                <strong>Etykieta:</strong>
+                {% if etykieta %}
+                <span style="color: #4b5563;">{{ etykieta }}</span>
+                {% elif planned_nr_partii %}
+                <span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.85em;">Bez etykiety</span>
+                {% else %}
+                <span style="color: #4b5563;">- brak -</span>
+                {% endif %}
+            </div>
+            {% if planned_nr_partii %}
+            <div class="card-row">
+                <strong>Partia:</strong>
+                <span style="display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.85em;">{{ planned_nr_partii }}</span>
+            </div>
+            {% endif %}
             {% endif %}
             <div class="card-row" style="display: flex; align-items: center;">
                 <strong>Typ zlecenia:</strong> 
@@ -197,12 +214,22 @@
             </div>
             {% elif sekcja == 'Zasyp' %}
             {% set plan_nr_rec = p[30] if p|length > 30 else '' %}
+            {% set planned_nr_partii = p[31] if p|length > 31 and p[31] else '' %}
             {% if plan_nr_rec %}
             <div class="card-row" style="display: flex; align-items: center;">
                 <strong>Nr receptury:</strong> 
                 <span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:700; padding:2px 8px; border-radius:6px; font-size:0.85em; margin-left:6px; display:inline-flex; align-items:center; gap:4px;">
                     📋 #{{ plan_nr_rec }}
                 </span>
+            </div>
+            {% endif %}
+            {% if planned_nr_partii %}
+            <div class="card-row" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <strong>Partia:</strong>
+                <span style="display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.85em;">{{ planned_nr_partii }}</span>
+                {% if linia == 'AGRO' and not (p[28] if p|length > 28 else '') %}
+                <span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.8em;">Bez etykiety</span>
+                {% endif %}
             </div>
             {% endif %}
             {% endif %}

@@ -257,8 +257,9 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     quality_role_used = None
 
                     if sekcja == 'Workowanie' and linia == 'AGRO' and not is_czyszczenie and not is_big_bag and status_obecny not in ('zawieszone', 'wstrzymane'):
-                        if not opakowanie_id or not etykieta_id:
-                            flash('❌ Start zablokowany: w planie AGRO musi być ustawiona folia i etykieta.', 'error')
+                        nr_partii_candidate = (request.form.get('nr_partii') or request.args.get('nr_partii') or db_nr_partii or '').strip()
+                        if not opakowanie_id or (not etykieta_id and not nr_partii_candidate):
+                            flash('❌ Start zablokowany: w planie AGRO musi być ustawiona folia oraz etykieta (lub plan bez etykiety z podanym nr partii).', 'error')
                             return redirect(bezpieczny_powrot())
 
                         if status_obecny == 'zaplanowane':
@@ -282,8 +283,8 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         # Validate batch number (required for Workowanie)
                         nr_partii_post = request.form.get('nr_partii') or request.args.get('nr_partii')
                         if not is_czyszczenie and not (nr_partii_post and nr_partii_post.strip()):
-                            if status_obecny in ('zawieszone', 'wstrzymane') and db_nr_partii:
-                                nr_partii_post = db_nr_partii
+                            if db_nr_partii and str(db_nr_partii).strip():
+                                nr_partii_post = str(db_nr_partii).strip()
                             else:
                                 flash('❌ Start zablokowany: Nr Partii jest obowiązkowy.', 'error')
                                 return redirect(bezpieczny_powrot())

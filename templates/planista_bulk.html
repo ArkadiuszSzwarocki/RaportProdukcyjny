@@ -133,12 +133,22 @@
             </div>
           </div>
           <div class="form-field">
-            <label style="font-weight: 600; color: #4a148c;">Etykieta (wymagane) <span style="color: #ef4444; font-weight: bold;">*</span></label>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <label id="lblEtykieta" style="font-weight: 600; color: #4a148c; margin: 0;">Etykieta (wymagane) <span id="etykietaReqStar" style="color: #ef4444; font-weight: bold;">*</span></label>
+              <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.85em; font-weight: 600; color: #b45309; cursor: pointer; margin: 0;">
+                <input type="checkbox" id="chkBezEtykiety" style="width: auto; margin: 0;">
+                Bez etykiety (podaj partię)
+              </label>
+            </div>
             <div class="searchable-select-wrapper" id="wrapper_inpEtykieta">
               <span class="input-badge-indicator" id="inpEtykieta_indicator"></span>
               <input type="text" id="inpEtykieta_search" class="searchable-select-input" placeholder="Wpisz lub wybierz etykietę..." autocomplete="off">
               <input type="hidden" id="inpEtykieta" name="etykieta_id">
               <div id="inpEtykieta_dropdown" class="searchable-select-dropdown" style="display: none;"></div>
+            </div>
+            <div id="nrPartiiContainer" style="display: none; margin-top: 8px;">
+              <label for="inpNrPartii" style="font-weight: 600; color: #b45309;">Nr partii (wymagane bez etykiety) <span style="color: #ef4444; font-weight: bold;">*</span></label>
+              <input type="text" id="inpNrPartii" name="nr_partii" placeholder="Wpisz numer partii..." autocomplete="off" style="width: 100%; padding: 8px 10px; border: 1px solid #f59e0b; border-radius: 6px; background: #fffbeb;">
             </div>
           </div>
         </div>
@@ -274,6 +284,6 @@
         }
     };
 </script>
-<script src="{{ url_for('static', filename='js/planista_bulk.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='js/planista_bulk.js') }}?v=5"></script>
 
 {% endblock %}

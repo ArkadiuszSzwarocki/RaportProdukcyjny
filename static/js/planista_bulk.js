@@ -62,6 +62,43 @@
     const inpTypOpakowania = document.getElementById('inpTypOpakowania');
     const inpTermin = document.getElementById('inpTermin');
     const customTerminContainer = document.getElementById('customTerminContainer');
+    const chkBezEtykiety = document.getElementById('chkBezEtykiety');
+    const nrPartiiContainer = document.getElementById('nrPartiiContainer');
+    const inpNrPartii = document.getElementById('inpNrPartii');
+
+    function syncBezEtykietyUI() {
+      const noLabel = Boolean(chkBezEtykiety && chkBezEtykiety.checked);
+      const etykSearch = document.getElementById('inpEtykieta_search');
+      const etykWrapper = document.getElementById('wrapper_inpEtykieta');
+      const reqStar = document.getElementById('etykietaReqStar');
+      if (noLabel) {
+        if (window.clearSearchableSelects && window.clearSearchableSelects['inpEtykieta']) {
+          window.clearSearchableSelects['inpEtykieta']();
+        }
+        if (etykSearch) {
+          etykSearch.value = '';
+          etykSearch.disabled = true;
+          etykSearch.placeholder = 'Bez etykiety — wymagany nr partii poniżej';
+        }
+        if (etykWrapper) etykWrapper.style.opacity = '0.55';
+        if (reqStar) reqStar.style.display = 'none';
+        if (nrPartiiContainer) nrPartiiContainer.style.display = 'block';
+        if (inpNrPartii) inpNrPartii.focus();
+      } else {
+        if (etykSearch) {
+          etykSearch.disabled = false;
+          etykSearch.placeholder = 'Wpisz lub wybierz etykietę...';
+        }
+        if (etykWrapper) etykWrapper.style.opacity = '1';
+        if (reqStar) reqStar.style.display = '';
+        if (nrPartiiContainer) nrPartiiContainer.style.display = 'none';
+        if (inpNrPartii) inpNrPartii.value = '';
+      }
+    }
+
+    if (chkBezEtykiety) {
+      chkBezEtykiety.addEventListener('change', syncBezEtykietyUI);
+    }
 
     const btnRaportDnia = document.getElementById('btnRaportDnia');
     const raportDniaModalBackdrop = document.getElementById('raportDniaModalBackdrop');
@@ -242,7 +279,7 @@
             window.clearSearchableSelects['inpOpakowanie']();
           }
 
-          if (selectedProduct.etykieta_id && window.setSearchableSelectValue && window.setSearchableSelectValue['inpEtykieta']) {
+          if (selectedProduct.etykieta_id && !(chkBezEtykiety && chkBezEtykiety.checked) && window.setSearchableSelectValue && window.setSearchableSelectValue['inpEtykieta']) {
             window.setSearchableSelectValue['inpEtykieta'](selectedProduct.etykieta_id);
           } else if (window.clearSearchableSelects && window.clearSearchableSelects['inpEtykieta']) {
             window.clearSearchableSelects['inpEtykieta']();
@@ -542,24 +579,38 @@
       let opakowanieNazwa = '';
       let etykietaId = '';
       let etykietaNazwa = '';
+      let bezEtykiety = false;
+      let nrPartii = '';
 
       if (isAgro && !isCzyszczenie && typOpakowania === 'worki') {
-        // Dla worków wymagane są opakowanie i etykieta
         const inpOpak = document.getElementById('inpOpakowanie');
         const inpEtyk = document.getElementById('inpEtykieta');
         const inpOpakSearch = document.getElementById('inpOpakowanie_search');
         const inpEtykSearch = document.getElementById('inpEtykieta_search');
-        if (!inpOpak || !inpEtyk || !inpOpak.value || !inpEtyk.value) {
-          return safeAlert('Błąd', 'Dla sekcji AGRO z workami wybór worka oraz etykiety jest obowiązkowy!');
+        bezEtykiety = Boolean(chkBezEtykiety && chkBezEtykiety.checked);
+        nrPartii = inpNrPartii ? inpNrPartii.value.trim() : '';
+
+        if (!inpOpak || !inpOpak.value) {
+          return safeAlert('Błąd', 'Dla sekcji AGRO z workami wybór taśmy (opakowania) jest obowiązkowy!');
+        }
+        if (bezEtykiety) {
+          if (!nrPartii) {
+            return safeAlert('Błąd', 'Przy planowaniu bez etykiety podanie numeru partii jest obowiązkowe!');
+          }
+        } else if (!inpEtyk || !inpEtyk.value) {
+          return safeAlert('Błąd', 'Dla sekcji AGRO z workami wybierz etykietę albo zaznacz „Bez etykiety” i podaj nr partii!');
         }
         opakowanieId = inpOpak.value;
         opakowanieNazwa = inpOpakSearch.value;
-        etykietaId = inpEtyk.value;
-        etykietaNazwa = inpEtykSearch.value;
+        etykietaId = bezEtykiety ? '' : inpEtyk.value;
+        etykietaNazwa = bezEtykiety ? '' : inpEtykSearch.value;
       }
 
       const tr = document.createElement('tr');
-      const etykietaBadge = isAgro ? getStripeBadgeHtml(etykietaNazwa) : '';
+      const etykietaBadge = isAgro && !bezEtykiety ? getStripeBadgeHtml(etykietaNazwa) : '';
+      const etykietaCellHtml = bezEtykiety
+        ? `<span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.85em;">Bez etykiety</span> <span style="display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;border-radius:4px;padding:1px 6px;font-weight:700;font-size:0.85em;">Partia: ${nrPartii}</span>`
+        : `<span style="display: inline-flex; align-items: center; gap: 6px;">${etykietaNazwa} ${etykietaBadge}</span>`;
       const rodzajPaletyCellHtml = rodzajPalety === 'eksportowa'
         ? '<span style="display:inline-flex;align-items:center;gap:4px;background:linear-gradient(135deg,#ff4500,#ff6b00);color:#fff;border-radius:999px;padding:2px 10px;font-size:0.75rem;font-weight:800;letter-spacing:0.04em;">🚢 EKSPORT</span>'
         : '<span style="color:#64748b;font-size:0.85rem;">🏠 krajowa</span>';
@@ -570,7 +621,7 @@
                      `<td>${rodzajPaletyCellHtml}</td>` +
                      `<td>${termin}</td>` +
                      `<td class="col-worek" style="${isAgro ? '' : 'display: none;'}">${opakowanieNazwa}</td>` +
-                     `<td class="col-etykieta" style="${isAgro ? '' : 'display: none;'}"><span style="display: inline-flex; align-items: center; gap: 6px;">${etykietaNazwa} ${etykietaBadge}</span></td>` +
+                     `<td class="col-etykieta" style="${isAgro ? '' : 'display: none;'}">${etykietaCellHtml}</td>` +
                      `<td><button type="button" class="delete-button">🗑️</button></td>`;
       
       tr.dataset.produkt = produkt;
@@ -585,6 +636,8 @@
         tr.dataset.opakowanieNazwa = opakowanieNazwa;
         tr.dataset.etykietaId = etykietaId;
         tr.dataset.etykietaNazwa = etykietaNazwa;
+        tr.dataset.bezEtykiety = bezEtykiety ? '1' : '0';
+        tr.dataset.nrPartii = nrPartii;
       }
 
       tbody.appendChild(tr);
@@ -595,6 +648,10 @@
       if (rodzajPaletyEl) rodzajPaletyEl.value = 'krajowa';
       document.getElementById('inpTyp').value = 'worki_zgrzewane_25';
       if (isAgro) {
+        if (chkBezEtykiety) {
+          chkBezEtykiety.checked = false;
+          syncBezEtykietyUI();
+        }
         if (window.clearSearchableSelects) {
           if (window.clearSearchableSelects['inpOpakowanie']) window.clearSearchableSelects['inpOpakowanie']();
           if (window.clearSearchableSelects['inpEtykieta']) window.clearSearchableSelects['inpEtykieta']();
@@ -639,8 +696,17 @@
           const isCzyszczenie = produkt.toLowerCase().includes('czyszczenie');
           const typOpakowania = r.dataset.typOpakowania || 'worki';
           if (!isCzyszczenie && typOpakowania === 'worki') {
-            if (!r.dataset.opakowanieId || !r.dataset.etykietaId) {
-              return { ok: false, message: `Wiersz ${i + 1}: brak wybranego worka lub etykiety dla zlecenia AGRO` };
+            const bezEtykiety = r.dataset.bezEtykiety === '1';
+            const nrPartii = (r.dataset.nrPartii || '').trim();
+            if (!r.dataset.opakowanieId) {
+              return { ok: false, message: `Wiersz ${i + 1}: brak wybranej taśmy (opakowania) dla zlecenia AGRO` };
+            }
+            if (bezEtykiety) {
+              if (!nrPartii) {
+                return { ok: false, message: `Wiersz ${i + 1}: brak numeru partii dla zlecenia AGRO bez etykiety` };
+              }
+            } else if (!r.dataset.etykietaId) {
+              return { ok: false, message: `Wiersz ${i + 1}: brak wybranej etykiety (lub zaznaczenia „Bez etykiety” + nr partii) dla zlecenia AGRO` };
             }
           }
         }
@@ -673,7 +739,9 @@
         sekcja: sekcja,
         termin_przydatnosci: r.dataset.terminPrzydatnosci,
         opakowanie_id: r.dataset.opakowanieId ? parseInt(r.dataset.opakowanieId) : null,
-        etykieta_id: r.dataset.etykietaId ? parseInt(r.dataset.etykietaId) : null
+        etykieta_id: r.dataset.bezEtykiety === '1' ? null : (r.dataset.etykietaId ? parseInt(r.dataset.etykietaId) : null),
+        bez_etykiety: r.dataset.bezEtykiety === '1',
+        nr_partii: (r.dataset.nrPartii || '').trim() || null
       }));
 
       fetch(window.PlanistaBulkConfig.urls.dodajPlanyBatch, {
