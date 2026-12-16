@@ -1,4 +1,4 @@
-# cspell:words TIMESTAMPDIFF
+# cspell:words TIMESTAMPDIFF zerowanieLicznikow agroPakowaczka
 import glob
 import logging
 import os
@@ -431,10 +431,19 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                             current_app.logger.warning('[BUFOR] refresh_bufor_queue po starcie Zasypu failed: %s', _rb_err)
 
             conn.commit()
-            try:
-                pass
-            except Exception:
-                pass
+            if z and str(linia).upper() == 'AGRO' and sekcja in ('Workowanie', 'Czyszczenie') and status_obecny == 'zaplanowane':
+                try:
+                    from app.services.mqtt_service import publish_command
+                    from datetime import datetime
+                    topic = "iot-2/type/cMT2108X2/id/agroPakowaczka/send"
+                    payload = {
+                        "d": {"zerowanieLicznikow": [1]},
+                        "ts": datetime.now().isoformat(),
+                    }
+                    publish_command(topic, payload)
+                    current_app.logger.info(f"[MQTT] Polecenie zerowania liczników wysłane przy starcie zlecenia: {id}")
+                except Exception as mqtt_err:
+                    current_app.logger.warning(f"[MQTT] Nie udało się wysłać komendy zerowania liczników przy starcie zlecenia {id}: {mqtt_err}")
         except Exception as e:
             current_app.logger.error(f'Error starting order {id}: {e}', exc_info=True)
             try:
@@ -740,7 +749,19 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
             if roll_label_jobs:
                 FolioService.print_closed_roll_labels(roll_label_jobs)
             
-            # Per-order usage is a delta from the saved global counter; never reset hardware counters here.
+            if str(linia).upper() == 'AGRO' and sekcja in ('Workowanie', 'Czyszczenie'):
+                try:
+                    from app.services.mqtt_service import publish_command
+                    from datetime import datetime
+                    topic = "iot-2/type/cMT2108X2/id/agroPakowaczka/send"
+                    payload = {
+                        "d": {"zerowanieLicznikow": [1]},
+                        "ts": datetime.now().isoformat(),
+                    }
+                    publish_command(topic, payload)
+                    current_app.logger.info(f"[MQTT] Polecenie zerowania liczników wysłane przy zakończeniu zlecenia: {id}")
+                except Exception as mqtt_err:
+                    current_app.logger.warning(f"[MQTT] Nie udało się wysłać komendy zerowania liczników przy zakończeniu zlecenia {id}: {mqtt_err}")
             current_app.logger.info('Zakończono zlecenie ID=%s przez %s', id, session.get('login'))
             audit_log('Zakończył zlecenie', f'ID={id}, tonaz_rz={rzeczywista_waga} kg' + (f', zasypy_excel={zasyp_excel_kg} kg' if zasyp_excel_kg is not None else ''))
             try:

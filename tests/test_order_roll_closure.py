@@ -1,4 +1,4 @@
-# cspell:words pozostalo
+# cspell:words pozostalo zerowanieLicznikow agroPakowaczka
 """Order and roll closure must use one transaction and print only after commit."""
 from datetime import date
 from unittest.mock import MagicMock, patch
@@ -104,13 +104,16 @@ def test_order_completion_roll_failure_rolls_back_everything(closed, remaining, 
         response = client.post('/koniec_zlecenie/2', data={'linia': 'AGRO', 'sekcja': 'Workowanie',
             'pozostalo_szt_7': remaining}, headers={'X-Requested-With': 'XMLHttpRequest'})
     active.assert_called_once_with(2, external_conn=connection)
-    publish.assert_not_called()
     assert response.status_code == status
     if closed and remaining:
         assert events == ['commit', 'print']
         connection.rollback.assert_not_called()
+        publish.assert_called_once()
+        assert publish.call_args.args[0] == 'iot-2/type/cMT2108X2/id/agroPakowaczka/send'
+        assert publish.call_args.args[1]['d'] == {'zerowanieLicznikow': [1]}
     else:
         assert events == []
+        publish.assert_not_called()
         connection.rollback.assert_called_once()
         connection.commit.assert_not_called()
 
