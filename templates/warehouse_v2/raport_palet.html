@@ -388,29 +388,31 @@
         {% set licznik_stop = item.plan.stop_machine_counter|default(0)|int %}
         {% set licznik_local = item.plan.stop_local_counter|default(0)|int %}
         {% set is_running = (item.plan.status == 'w toku') %}
-        
-        {% if is_running and 'live_local_counter' in item.plan %}
-            {% set machine_counter = item.plan.live_local_counter|int %}
-            {% set source_text = "z licznika lokalnego maszyny na żywo" %}
-        {% elif licznik_local > 0 %}
-            {% set machine_counter = licznik_local %}
-            {% set source_text = "z zapisanego licznika lokalnego" %}
-        {% else %}
-            {% set machine_counter = (licznik_stop - licznik_start) if (licznik_stop >= licznik_start and licznik_stop > 0) else 0 %}
-            {% set source_text = "z licznika maszyny: " ~ licznik_stop ~ " - " ~ licznik_start %}
-        {% endif %}
-        
+        {% set global_delta = (licznik_stop - licznik_start) if (licznik_stop >= licznik_start and licznik_stop > 0 and licznik_start > 0) else 0 %}
+        {% set live_local = item.plan.live_local_counter|int if (is_running and 'live_local_counter' in item.plan) else 0 %}
+
         {% set faktyczne_zuzycie = namespace(val=0.0) %}
         {% for op in item.opakowania %}
             {% set faktyczne_zuzycie.val = faktyczne_zuzycie.val + (op.zuzyte_worki or 0)|float %}
         {% endfor %}
-        
-        {% if machine_counter > 0 %}
-            {% set finalne_zuzycie = machine_counter %}
-        {% else %}
+
+        {% if faktyczne_zuzycie.val > 0 %}
             {% set finalne_zuzycie = faktyczne_zuzycie.val %}
+            {% set source_text = "z rolek" %}
+        {% elif global_delta > 0 %}
+            {% set finalne_zuzycie = global_delta %}
+            {% set source_text = "z licznika maszyny: " ~ licznik_stop ~ " - " ~ licznik_start %}
+        {% elif live_local > 0 %}
+            {% set finalne_zuzycie = live_local %}
+            {% set source_text = "z licznika lokalnego maszyny na żywo" %}
+        {% elif licznik_local > 0 %}
+            {% set finalne_zuzycie = licznik_local %}
+            {% set source_text = "z zapisanego licznika lokalnego" %}
+        {% else %}
+            {% set finalne_zuzycie = 0 %}
+            {% set source_text = "z rolek" %}
         {% endif %}
-        
+
         {% set strata = (finalne_zuzycie - teoret_zuzycie)|int %}
 
         <div style="margin-top: 20px; padding: 18px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 6px solid #3498db; border-radius: 8px; font-size: 0.95em;">
@@ -427,11 +429,7 @@
                 <div>
                     <span style="color: #666; font-size: 0.9em;">Licznik szt. bieżących:</span><br>
                     <strong style="font-size: 1.1em; color: var(--primary);">{{ '%.0f'|format(finalne_zuzycie) }} szt.</strong>
-                    {% if machine_counter > 0 %}
-                        <br><span style="font-size: 0.75em; color: #999;">({{ source_text }})</span>
-                    {% else %}
-                        <br><span style="font-size: 0.75em; color: #999;">(z rolek)</span>
-                    {% endif %}
+                    <br><span style="font-size: 0.75em; color: #999;">({{ source_text }})</span>
                 </div>
                 {% set report_line = 'PSD' %}
                 {% include 'includes/_pallet_report_foil_loss_cell.html' %}
