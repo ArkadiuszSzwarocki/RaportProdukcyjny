@@ -137,3 +137,47 @@ def test_repeated_order_completion_does_not_close_or_print_roll_twice():
     assert response.status_code == 200 and response.json['success'] is True
     close.assert_not_called()
     assert all(call.args[0].startswith('SELECT') for call in connection.cursor.return_value.execute.call_args_list)
+
+
+@pytest.mark.parametrize('role, override_flag, expected_status', [
+    ('pracownik', '1', 400),
+    ('lider', '', 400),
+    ('lider', '1', 200),
+    ('admin', '1', 200),
+    ('masteradmin', '1', 200),
+])
+def test_order_completion_foil_mismatch_override_respects_role(role, override_flag, expected_status):
+    from app.blueprints.production.orders import register_production_order_routes
+    app = Flask(__name__)
+    app.secret_key = 'foil-override-test'
+    blueprint = Blueprint('production', __name__)
+    register_production_order_routes(blueprint, lambda: '/')
+    app.register_blueprint(blueprint)
+    client = app.test_client()
+    with client.session_transaction() as state:
+        state.update(zalogowany=True, login='tester', rola=role)
+
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.fetchone.side_effect = [('MILDY SILVER', date(2026, 12, 17), 'zawieszone'), (10,), (0,), (0,), (0,)]
+    cursor.fetchall.return_value = []
+
+    with patch('app.blueprints.production.orders.get_db_connection', return_value=connection), patch.object(
+            FolioService, 'get_active_rolls', return_value=[]), patch(
+            'app.services.mqtt_service.get_latest_data', return_value={'counter': 100, 'simulated': True, 'last_update': __import__('time').time()}), patch(
+            'app.services.mqtt_service.publish_command'), patch('app.blueprints.production.orders.audit_log') as audit_mock, patch(
+            'app.db.create_notifications'), patch('app.db.refresh_bufor_queue'), patch(
+            'app.services.folio.folio_queries.FolioQueries.validate_plan_foil_coverage',
+            return_value=(False, 'Brak rozliczonej folii', {'deficit_bags': 20})):
+        form_data = {'linia': 'AGRO', 'sekcja': 'Workowanie'}
+        if override_flag:
+            form_data['override_foil_mismatch'] = override_flag
+        response = client.post('/koniec_zlecenie/514', data=form_data, headers={'X-Requested-With': 'XMLHttpRequest'})
+
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        connection.commit.assert_called_once()
+        assert any('niezgodności folii' in str(c.args) for c in audit_mock.call_args_list)
+    else:
+        connection.rollback.assert_called_once()
+        connection.commit.assert_not_called()

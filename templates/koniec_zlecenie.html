@@ -256,6 +256,13 @@
             <a href="{{ url_for('production.agro_folio_rozliczenie', plan_id=id) }}" class="koniec-foil-deficit-link">
                 Przejdź do Rozliczenia Folii (LP01)
             </a>
+            {% if can_override_close %}
+            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;background:#fff;border:1px solid #fca5a5;border-radius:6px;color:#7f1d1d;font-weight:700;cursor:pointer;">
+                <input type="checkbox" id="override-foil-mismatch-cb" name="override_foil_mismatch" value="1"
+                       onchange="syncKoniecSubmitBtn()">
+                <span>Zamknij zlecenie mimo niezgodności / braku folii (uprawnienie Lider / Admin)</span>
+            </label>
+            {% endif %}
         </div>
         {% endif %}
         {% if label_coverage and label_coverage.requires_label %}
@@ -274,7 +281,7 @@
                 {% if can_override_close %}
                 <label style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;background:#fff;border:1px solid #fca5a5;border-radius:6px;color:#7f1d1d;font-weight:700;cursor:pointer;">
                     <input type="checkbox" id="override-missing-labels-cb" name="override_missing_labels" value="1"
-                           onchange="var b=document.getElementById('koniec-submit-btn'); if(b){ b.disabled = !this.checked || {{ 'true' if (foil_coverage and foil_coverage.is_blocked) else 'false' }}; }">
+                           onchange="syncKoniecSubmitBtn()">
                     <span>Zamknij zlecenie mimo braku etykiet na LP01 (uprawnienie Lider / Admin)</span>
                 </label>
                 {% endif %}
@@ -381,10 +388,30 @@
 
         <textarea name="wyjasnienie" class="input-sm koniec-zlecenie-textarea" rows="3" title="{{ _('komentarz') }}" placeholder="{{ _('opcjonalny_komentarz') }}"></textarea>
 
+        {% if can_override_close and active_rolls_to_close and not (foil_coverage and foil_coverage.is_blocked) %}
+        <label style="display:flex;align-items:center;gap:8px;margin:10px 0 12px 0;padding:8px 10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;color:#92400e;font-weight:700;font-size:12.5px;cursor:pointer;">
+            <input type="checkbox" id="override-foil-mismatch-cb" name="override_foil_mismatch" value="1">
+            <span>Wymuś zamknięcie zlecenia mimo ewentualnej niezgodności folii / licznika (Lider / Admin)</span>
+        </label>
+        {% endif %}
+
         <div class="koniec-zlecenie-button-group">
             <button type="submit" class="btn-action btn-stop" id="koniec-submit-btn" {% if (foil_coverage and foil_coverage.is_blocked) or (label_coverage and label_coverage.is_blocked) %}disabled{% endif %}>{{ _('zatwierdz') }}</button>
             <button type="button" data-action="close-popup" class="btn-action btn-outline">{{ _('anuluj') }}</button>
         </div>
+        <script>
+        function syncKoniecSubmitBtn() {
+            var btn = document.getElementById('koniec-submit-btn');
+            if (!btn) return;
+            var foilBlocked = {{ 'true' if (foil_coverage and foil_coverage.is_blocked) else 'false' }};
+            var labelBlocked = {{ 'true' if (label_coverage and label_coverage.is_blocked) else 'false' }};
+            var foilCb = document.getElementById('override-foil-mismatch-cb');
+            var labelCb = document.getElementById('override-missing-labels-cb');
+            var foilOk = !foilBlocked || Boolean(foilCb && foilCb.checked);
+            var labelOk = !labelBlocked || Boolean(labelCb && labelCb.checked);
+            btn.disabled = !(foilOk && labelOk);
+        }
+        </script>
     </form>
 
 

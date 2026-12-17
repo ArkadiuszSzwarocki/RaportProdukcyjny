@@ -639,12 +639,20 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     current_app.logger.warning('[SYNC] Błąd synchronizacji tonaz Workowania: %s', _sync_err)
 
             if str(linia).upper() == 'AGRO' and sekcja in ('Workowanie', 'Czyszczenie'):
+                from app.decorators import _normalize_role
+                from app.core.hall_roles import worker_role
                 from app.services.folio.folio_queries import FolioQueries
                 from app.services.folio_service import FolioService
                 from app.services.mqtt_service import get_latest_data
                 from app.services.folio.counter_snapshot import require_global_counter
                 closing_snapshot = get_latest_data()
                 closing_counter = require_global_counter(closing_snapshot)
+
+                curr_role = _normalize_role(session.get('rola'))
+                can_override_close = curr_role in ('lider', 'admin', 'masteradmin') or worker_role(curr_role) == 'lider'
+                allow_foil_override = bool(
+                    can_override_close and request.form.get('override_foil_mismatch') in ('1', 'true', 'on')
+                )
 
                 # Close any remaining active rolls for this plan
                 active_rolls = FolioService.get_active_rolls(id, external_conn=conn)
@@ -664,7 +672,7 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                     except (TypeError, ValueError) as conv_err:
                         raise ValueError(str(conv_err) or 'Wpisz faktyczną pozostałość na każdej używanej rolce folii, również 0.')
 
-                    closed, close_error = FolioService.close_roll(
+                    close_kwargs = dict(
                         link_id=link_id,
                         pozostalo_szt=pozostalo_szt,
                         user_login=session.get('login', 'System'),
@@ -672,6 +680,10 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                         external_conn=conn,
                         label_jobs=roll_label_jobs,
                     )
+                    if allow_foil_override:
+                        close_kwargs['counter_error_reason'] = 'Zamknięcie zlecenia mimo niezgodności folii (Lider / Admin)'
+
+                    closed, close_error = FolioService.close_roll(**close_kwargs)
                     if not closed:
                         current_app.logger.error('Roll closure failed: %s', close_error)
                         conn.rollback()
@@ -693,22 +705,26 @@ def register_production_order_routes(production_bp, bezpieczny_powrot):
                 )
 
                 # Hard block order completion if settled film bags do not cover produced bags on pallets
+                # (unless Lider / Admin / MasterAdmin explicitly overrides)
                 cov_ok, cov_error, cov_metrics = FolioQueries.validate_plan_foil_coverage(cursor, id)
                 if not cov_ok:
-                    conn.rollback()
-                    roll_label_jobs.clear()
-                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                        return jsonify({'success': False, 'message': cov_error}), 400
-                    flash(f'❌ {cov_error}', 'error')
-                    return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
+                    if allow_foil_override:
+                        audit_log(
+                            'Zamknięcie zlecenia mimo niezgodności folii',
+                            f"ID={id}, komunikat={cov_error}",
+                        )
+                    else:
+                        conn.rollback()
+                        roll_label_jobs.clear()
+                        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                            return jsonify({'success': False, 'message': cov_error}), 400
+                        flash(f'❌ {cov_error}', 'error')
+                        return redirect(url_for('production.koniec_zlecenie_page', id=id, sekcja=sekcja, linia=linia))
 
                 # Automatic 1:1 bag-to-label FIFO deduction from LP01
-                from app.decorators import _normalize_role
-                from app.core.hall_roles import worker_role
                 from app.services.folio.label_settlement_service import AgroLabelSettlementService
 
-                curr_role = _normalize_role(session.get('rola'))
-                can_override_labels = curr_role in ('lider', 'admin', 'masteradmin') or worker_role(curr_role) == 'lider'
+                can_override_labels = can_override_close
                 override_requested = request.form.get('override_missing_labels') in ('1', 'true', 'on')
                 allow_label_shortfall = bool(can_override_labels and override_requested)
 
