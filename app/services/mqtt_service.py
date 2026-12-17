@@ -509,6 +509,9 @@ def on_message(client, userdata, msg):
         _append_error(f"on_message exception: {exc}")
 
 
+_DEFAULT_MQTT_HOST = "4a85c6c2e2d343e8b6798f1124ffe230.s1.eu.hivemq.cloud"
+
+
 def _run_mqtt_client():
     try:
         import paho.mqtt.client as mqtt
@@ -517,7 +520,7 @@ def _run_mqtt_client():
         _append_error(f"paho-mqtt missing: {exc}")
         return
 
-    mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or "4a85c6c2e2d343e8b6798f1124ffe230.s1.eu.hivemq.cloud"
+    mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or _DEFAULT_MQTT_HOST
     mqtt_port = _safe_env_int("MQTT_BROKER_PORT", 8883)
     mqtt_username = (os.getenv("MQTT_BROKER_USERNAME") or "").strip() or "Lstech"
 
@@ -636,7 +639,7 @@ def _publish_oneshot(topic: str, payload_json: str) -> bool:
     """Publish a single QoS 1 command when this worker has no persistent MQTT client."""
     import paho.mqtt.client as mqtt
 
-    mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or "4a85c6c2e2d343e8b6798f1124ffe230.s1.eu.hivemq.cloud"
+    mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or _DEFAULT_MQTT_HOST
     mqtt_port = _safe_env_int("MQTT_BROKER_PORT", 8883)
     mqtt_username = (os.getenv("MQTT_BROKER_USERNAME") or "").strip() or "Lstech"
     mqtt_password = _get_required_mqtt_password()

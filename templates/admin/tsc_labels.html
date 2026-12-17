@@ -95,7 +95,7 @@
   function previewSanitizedName(raw) {
     const plMap = {'ą':'a','ć':'c','ę':'e','ł':'l','ń':'n','ó':'o','ś':'s','ź':'z','ż':'z','Ą':'A','Ć':'C','Ę':'E','Ł':'L','Ń':'N','Ó':'O','Ś':'S','Ź':'Z','Ż':'Z'};
     let base = String(raw || '').replace(/.*[\\/]/, '').trim();
-    base = base.replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, ch => plMap[ch] || ch);
+    base = Array.from(base).map(ch => plMap[ch] || ch).join('');
     base = base.normalize('NFKD').replace(/[^\x00-\x7F]/g, '');
     let stem = base, ext = '.BAS';
     if (base.includes('.')) {
