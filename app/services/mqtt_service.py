@@ -1,4 +1,4 @@
-# cspell:words agroowijarka agropakowaczka agropaletyzator hivemq lstech palletizer pelny stolu sygnal
+# cspell:words agroowijarka agropakowaczka agropaletyzator hivemq lstech oneshot palletizer pelny stolu sygnal zerowanieLicznikow
 import json
 import logging
 import os
@@ -632,29 +632,91 @@ def simulate_machine_data(add_counter=0, add_pallets=0, set_status="PRACA"):
         _test_counter_data['status'] = 'TEST — PRACA'
     return get_latest_data()
 
+def _publish_oneshot(topic: str, payload_json: str) -> bool:
+    """Publish a single QoS 1 command when this worker has no persistent MQTT client."""
+    import paho.mqtt.client as mqtt
+
+    mqtt_host = (os.getenv("MQTT_BROKER_HOST") or "").strip() or "4a85c6c2e2d343e8b6798f1124ffe230.s1.eu.hivemq.cloud"
+    mqtt_port = _safe_env_int("MQTT_BROKER_PORT", 8883)
+    mqtt_username = (os.getenv("MQTT_BROKER_USERNAME") or "").strip() or "Lstech"
+    mqtt_password = _get_required_mqtt_password()
+
+    client_id = f"rp-cmd-{os.getpid()}-{int(time.time() * 1000) % 1000000}"
+    client = mqtt.Client(
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        client_id=client_id,
+    )
+    if mqtt_username:
+        client.username_pw_set(mqtt_username, mqtt_password)
+    if mqtt_port == 8883:
+        client.tls_set()
+
+    connected_evt = threading.Event()
+
+    def _on_connect(_client, _userdata, _flags, reason_code, _properties=None):
+        if not getattr(reason_code, "is_failure", False):
+            connected_evt.set()
+
+    client.on_connect = _on_connect
+    try:
+        client.connect(mqtt_host, mqtt_port, keepalive=15)
+        client.loop_start()
+        if not connected_evt.wait(timeout=5.0):
+            raise TimeoutError(f"Timeout połączenia MQTT one-shot do {mqtt_host}:{mqtt_port}")
+        info = client.publish(topic, payload_json, qos=1)
+        if hasattr(info, "wait_for_publish"):
+            info.wait_for_publish(timeout=5.0)
+        print(f"[MQTT-SERVER] Opublikowano komendę (one-shot): {topic} -> {payload_json}")
+        return True
+    finally:
+        try:
+            client.loop_stop()
+        except Exception:
+            pass
+        try:
+            client.disconnect()
+        except Exception:
+            pass
+
+
 def publish_command(topic: str, payload_dict: dict):
     """
-    Asynchronously publishes a JSON command message to the specified topic using the active MQTT client.
+    Publishes a JSON command message to the specified topic using the active MQTT client,
+    falling back to a short-lived one-shot MQTT connection in Gunicorn workers that do not
+    host the persistent bridge thread.
     Example payload_dict: {"d": {"zerowanieLicznikow": [1]}, "ts": "2026-06-24T..."}
     """
     from app.core.instance_mode import is_test_instance
     if is_test_instance():
         return False
-    if _active_mqtt_client is None:
-        print(f"[MQTT-SERVER] Ostrzezenie: Nie mozna opublikowac - brak podlaczonego klienta dla topic={topic}")
-        return False
-        
+
     try:
         payload_json = json.dumps(payload_dict)
-        # Using QoS 1 for reliable delivery to the machine
-        info = _active_mqtt_client.publish(topic, payload_json, qos=1)
-        # wait_for_publish can be used, but since it's background we'll let paho handle queueing 
-        # so it won't block the caller too much. We can just trust it's in the client's queue.
-        print(f"[MQTT-SERVER] Opublikowano komende: {topic} -> {payload_json}")
-        return True
     except Exception as e:
-        print(f"[MQTT-SERVER] Blad publikacji komendy: {str(e)}")
-        _append_error(f"publish_command error: {e}")
+        print(f"[MQTT-SERVER] Błąd serializacji komendy: {str(e)}")
+        _append_error(f"publish_command json error: {e}")
+        return False
+
+    client = _active_mqtt_client
+    client_ready = client is not None and (
+        not callable(getattr(client, "is_connected", None)) or client.is_connected()
+    )
+    if client_ready:
+        try:
+            info = client.publish(topic, payload_json, qos=1)
+            if hasattr(info, "wait_for_publish"):
+                info.wait_for_publish(timeout=3.0)
+            print(f"[MQTT-SERVER] Opublikowano komendę: {topic} -> {payload_json}")
+            return True
+        except Exception as e:
+            print(f"[MQTT-SERVER] Błąd publikacji przez aktywnego klienta, próba one-shot: {str(e)}")
+            _append_error(f"publish_command active client error: {e}")
+
+    try:
+        return _publish_oneshot(topic, payload_json)
+    except Exception as e:
+        print(f"[MQTT-SERVER] Błąd publikacji komendy (one-shot): {str(e)}")
+        _append_error(f"publish_command oneshot error: {e}")
         return False
 
 
