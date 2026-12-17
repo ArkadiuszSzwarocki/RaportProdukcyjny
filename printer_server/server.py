@@ -648,8 +648,8 @@ def _tsc_module():
 
 
 def _resolve_tsc_ip(requested_ip=None):
-    """Resolve TSC MH341 printer IP against configured allowlist (default TSC_MH341_IP=192.168.1.17)."""
-    default_tsc_ip = str(os.getenv('TSC_MH341_IP') or '192.168.1.17').strip()
+    """Resolve TSC MH341 printer IP against configured allowlist (TSC_MH341_IP env or PRINTER_IP_MAP)."""
+    default_tsc_ip = str(os.getenv('TSC_MH341_IP') or '').strip()
     allowed = set()
     if default_tsc_ip:
         try:

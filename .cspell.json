@@ -412,7 +412,20 @@
     "Śledzenie",
     "środowiska",
     "środowisko",
-    "środowisku"
+    "środowisku",
+    "EZD",
+    "FNT",
+    "latin1",
+    "MAKA",
+    "MH341",
+    "MILDY",
+    "MMF",
+    "NFKD",
+    "PCX",
+    "PRN",
+    "TSC",
+    "TSPL",
+    "ZOLTA"
   ],
   "ignorePaths": [
     ".cspell-baseline.json",

@@ -199,7 +199,7 @@
         statusBadge.style.background = '#fee2e2';
         statusBadge.style.color = '#991b1b';
         showAlert(data.message || 'Nie udało się pobrać listy plików z drukarki.', 'error');
-        container.innerHTML = '<div style="background:#fff; border:1px solid #fecaca; border-radius:12px; padding:24px; text-align:center; color:#991b1b;">Brak połączenia z drukarką przez Print Bridge. Upewnij się, że lokalny serwer wydruku (Print Bridge) w sieci 192.168.1.x jest uruchomiony w najnowszej wersji.</div>';
+        container.innerHTML = '<div style="background:#fff; border:1px solid #fecaca; border-radius:12px; padding:24px; text-align:center; color:#991b1b;">Brak połączenia z drukarką przez Print Bridge. Upewnij się, że lokalny serwer wydruku (Print Bridge) w sieci lokalnej drukarki jest uruchomiony w najnowszej wersji oraz że ustawiono zmienną TSC_MH341_IP.</div>';
         return;
       }
       statusBadge.textContent = '● Połączono (' + (data.source === 'http' ? 'HTTP' : 'TSPL') + ')';

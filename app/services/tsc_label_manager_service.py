@@ -14,7 +14,7 @@ class TscLabelManagerService:
 
     @staticmethod
     def configured_ip() -> str:
-        return str(os.getenv('TSC_MH341_IP') or '192.168.1.17').strip()
+        return str(os.getenv('TSC_MH341_IP') or '').strip()
 
     @staticmethod
     def _parse_bridge_response(response) -> tuple[bool, dict[str, Any], int]:
