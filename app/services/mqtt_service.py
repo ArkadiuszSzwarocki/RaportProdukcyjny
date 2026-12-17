@@ -712,6 +712,9 @@ def publish_command(topic: str, payload_dict: dict):
             print(f"[MQTT-SERVER] Błąd publikacji przez aktywnego klienta, próba one-shot: {str(e)}")
             _append_error(f"publish_command active client error: {e}")
 
+    if os.getenv("FLASK_ENV") == "testing" or "PYTEST_CURRENT_TEST" in os.environ:
+        return False
+
     try:
         return _publish_oneshot(topic, payload_json)
     except Exception as e:

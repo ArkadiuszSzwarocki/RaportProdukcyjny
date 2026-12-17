@@ -425,7 +425,20 @@
     "PRN",
     "TSC",
     "TSPL",
-    "ZOLTA"
+    "ZOLTA",
+    "dcfce",
+    "ecfdf",
+    "endblock",
+    "etykiet",
+    "fecaca",
+    "keepalive",
+    "mostek",
+    "mostka",
+    "mostkiem",
+    "mostku",
+    "oneshot",
+    "urlopen",
+    "userdata"
   ],
   "ignorePaths": [
     ".cspell-baseline.json",
