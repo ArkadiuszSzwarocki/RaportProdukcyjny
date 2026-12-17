@@ -460,7 +460,12 @@
     "settimeout",
     "splitlines",
     "startswith",
-    "unicodedata"
+    "unicodedata",
+    "dram",
+    "getenv",
+    "inet",
+    "storages",
+    "urllib"
   ],
   "ignorePaths": [
     ".cspell-baseline.json",
