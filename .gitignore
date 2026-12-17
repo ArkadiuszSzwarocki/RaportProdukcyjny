@@ -28,8 +28,11 @@ venv/
 ENV/
 env/
 .env
-.env.*
-!.env.example
+printer_server/.printer_map_cache.json
+.env
+printer_server/.printer_map_cache.json.*
+!.env
+printer_server/.printer_map_cache.json.example
 
 # IDEs
 .vs/
@@ -48,7 +51,9 @@ instance/
 
 # Environment variables
 .env
-.env.local
+printer_server/.printer_map_cache.json
+.env
+printer_server/.printer_map_cache.json.local
 
 # TLS private keys must never enter version control.
 certs/*.key
@@ -199,3 +204,5 @@ instance/warehouse-events/
 
 # Database selection belongs only to the local application
 .active_db_name.local
+
+printer_server/.printer_map_cache.json

@@ -71,9 +71,42 @@ def _read_int_env(name, default_value, minimum=None, maximum=None):
     return value
 
 
-def _load_printer_map():
-    """Load printer targets from configuration instead of source-controlled IPs."""
+_PRINTER_MAP_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.printer_map_cache.json')
+
+
+def _read_printer_map_cache(cache_path=_PRINTER_MAP_CACHE_PATH):
+    try:
+        if not os.path.isfile(cache_path):
+            return {}
+        with open(cache_path, 'r', encoding='utf-8') as fh:
+            parsed = json.load(fh)
+        if not isinstance(parsed, dict):
+            return {}
+        return {
+            str(k).strip(): str(v).strip()
+            for k, v in parsed.items()
+            if str(k or '').strip() and str(v or '').strip()
+        }
+    except Exception:
+        return {}
+
+
+def _write_printer_map_cache(items, cache_path=_PRINTER_MAP_CACHE_PATH):
+    if not items or os.getenv('PYTEST_CURRENT_TEST'):
+        return
+    try:
+        tmp_path = f'{cache_path}.tmp'
+        with open(tmp_path, 'w', encoding='utf-8') as fh:
+            json.dump(items, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, cache_path)
+    except Exception:
+        pass
+
+
+def _load_printer_map(cache_path=_PRINTER_MAP_CACHE_PATH):
+    """Load printer targets from DB (with local cache fallback) and env config."""
     items = {}
+    db_loaded = False
 
     db_host = os.getenv('DB_HOST')
     if db_host:
@@ -89,14 +122,24 @@ def _load_printer_map():
             )
             cur = conn.cursor(dictionary=True)
             cur.execute("SELECT nazwa, ip FROM drukarki WHERE aktywna = 1")
+            db_items = {}
             for r in cur.fetchall():
                 name = str(r.get('nazwa') or '').strip()
                 ip = str(r.get('ip') or '').strip()
                 if name and ip:
-                    items[name] = ip
+                    db_items[name] = ip
             conn.close()
+            if db_items:
+                items.update(db_items)
+                db_loaded = True
+                _write_printer_map_cache(db_items, cache_path=cache_path)
         except Exception:
             pass
+
+    if not db_loaded:
+        cached = _read_printer_map_cache(cache_path=cache_path)
+        if cached:
+            items.update(cached)
 
     raw = str(os.getenv('PRINTER_IP_MAP_JSON') or '').strip()
     if raw:
@@ -206,7 +249,9 @@ def _resolve_zpl_target(data):
     requested_ip = str(data.get('ip') or '').strip()
 
     if (printer_name and printer_name not in PRINTER_IP_MAP) or (requested_ip and requested_ip not in PRINTER_IP_MAP.values()):
-        PRINTER_IP_MAP = _load_printer_map()
+        refreshed = _load_printer_map()
+        if refreshed:
+            PRINTER_IP_MAP = refreshed
 
     if app.config.get('TESTING') and requested_ip:
         return _normalize_network_target(requested_ip), printer_name or None
