@@ -7,6 +7,7 @@ import re
 import socket
 import unicodedata
 from typing import Any
+from urllib.parse import quote
 from urllib.request import urlopen
 
 PROTECTED_FILENAMES = {'MENU.MMF', 'LOGO.LCD'}
@@ -255,37 +256,119 @@ def build_kill_command(storage: str, filename: str) -> bytes:
     return f'KILL {target}\r\n'.encode('latin1', errors='ignore')
 
 
+class PrinterBusyError(RuntimeError):
+    """Raised when TSC MH341 firmware reports 'Printer is busy ...'."""
+
+
+def _http_upload_file(ip: str, storage_key: str, clean_name: str, content: bytes, timeout: float = 15.0) -> str:
+    """Upload file through TSC MH341 web admin CGI (/admin/cgi-bin/file.cgi), bypassing busy TCP:9100."""
+    boundary = '----AgroMesTscUploadBoundary2026'
+    body = (
+        f'--{boundary}\r\n'
+        f'Content-Disposition: form-data; name="device"\r\n\r\n'
+        f'{storage_key}\r\n'
+        f'--{boundary}\r\n'
+        f'Content-Disposition: form-data; name="file"; filename="{clean_name}"\r\n'
+        f'Content-Type: application/octet-stream\r\n\r\n'
+    ).encode('ascii') + content + f'\r\n--{boundary}--\r\n'.encode('ascii')
+
+    headers = (
+        f'POST /admin/cgi-bin/file.cgi HTTP/1.0\r\n'
+        f'Host: {ip}\r\n'
+        f'Content-Type: multipart/form-data; boundary={boundary}\r\n'
+        f'Content-Length: {len(body)}\r\n'
+        f'Connection: close\r\n\r\n'
+    ).encode('ascii')
+
+    with socket.create_connection((ip, 80), timeout=timeout) as sock:
+        sock.settimeout(timeout)
+        sock.sendall(headers + body)
+        chunks = []
+        total = 0
+        while total < 512 * 1024:
+            data = sock.recv(8192)
+            if not data:
+                break
+            chunks.append(data)
+            total += len(data)
+
+    raw = b''.join(chunks)
+    if b'\r\n\r\n' in raw and raw[:5].upper() == b'HTTP/':
+        raw = raw.split(b'\r\n\r\n', 1)[1]
+    html = raw.decode('latin1', errors='replace')
+    if re.search(r'Printer\s+is\s+busy', html, re.I):
+        raise PrinterBusyError(
+            'Drukarka TSC zgłasza stan zajętości („Printer is busy”). '
+            'Wstrzymaj/zakończ aktywny wydruk na panelu drukarki i spróbuj ponownie.'
+        )
+    if not re.search(r'(?:DRAM|FLASH|CARD|SYSTEM)\s+Device\s*:', html, re.I):
+        raise RuntimeError('Drukarka TSC nie potwierdziła zapisu pliku przez panel WWW.')
+    return html
+
+
+def _http_delete_file(ip: str, storage_key: str, clean_name: str, timeout: float = 8.0) -> str:
+    """Delete file through TSC MH341 web admin CGI (/admin/cgi-bin/file.cgi?del=...), bypassing busy TCP:9100."""
+    encoded_name = quote(clean_name, safe='._-')
+    path = f'/admin/cgi-bin/file.cgi?del={storage_key}:{encoded_name}'
+    html = _http_get_lenient(ip, path, timeout=timeout)
+    if re.search(r'Printer\s+is\s+busy', html, re.I):
+        raise PrinterBusyError(
+            'Drukarka TSC jest obecnie zajęta („Printer is busy” — trwa wydruk lub działa program .BAS). '
+            'Firmware drukarki blokuje usuwanie plików w trakcie pracy — wstrzymaj/zakończ wydruk na panelu drukarki i usuń ponownie.'
+        )
+    if not re.search(r'(?:DRAM|FLASH|CARD|SYSTEM)\s+Device\s*:', html, re.I):
+        raise RuntimeError('Drukarka TSC nie potwierdziła usunięcia pliku przez panel WWW.')
+    return html
+
+
 def upload_file(ip: str, storage: str, filename: str, content: bytes, port: int = 9100, timeout: float = 10.0) -> dict[str, Any]:
-    """Upload a label file to TSC MH341 memory via TSPL2 TCP:9100."""
+    """Upload a label file to TSC MH341 memory (HTTP web CGI first so it works while printing; TSPL:9100 fallback)."""
     storage_key, _ = _validate_storage(storage)
     clean_name = sanitize_tsc_filename(filename)
     payload = build_download_command(storage_key, clean_name, content)
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect((ip, port))
-        sock.sendall(payload)
+    transport = 'http'
+    try:
+        _http_upload_file(ip, storage_key, clean_name, content, timeout=max(timeout, 15.0))
+    except PrinterBusyError:
+        raise
+    except Exception:
+        transport = 'tspl'
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect((ip, port))
+            sock.sendall(payload)
 
     return {
         'ip': ip,
         'storage': storage_key,
         'filename': clean_name,
         'size': len(content),
+        'transport': transport,
     }
 
 
 def delete_file(ip: str, storage: str, filename: str, port: int = 9100, timeout: float = 6.0) -> dict[str, Any]:
-    """Delete a label file from TSC MH341 memory via TSPL2 TCP:9100."""
+    """Delete a label file from TSC MH341 memory (HTTP web CGI first so it works while printing; TSPL:9100 fallback)."""
     storage_key, _ = _validate_storage(storage)
-    payload = build_kill_command(storage_key, filename)
+    clean_name = str(filename or '').strip()
+    payload = build_kill_command(storage_key, clean_name)
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect((ip, port))
-        sock.sendall(payload)
+    transport = 'http'
+    try:
+        _http_delete_file(ip, storage_key, clean_name, timeout=max(timeout, 8.0))
+    except PrinterBusyError:
+        raise
+    except Exception:
+        transport = 'tspl'
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect((ip, port))
+            sock.sendall(payload)
 
     return {
         'ip': ip,
         'storage': storage_key,
-        'filename': str(filename).strip(),
+        'filename': clean_name,
+        'transport': transport,
     }
