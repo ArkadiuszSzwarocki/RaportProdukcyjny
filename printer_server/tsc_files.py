@@ -92,8 +92,8 @@ def _parse_tsc_web_html(html: str) -> dict[str, Any]:
         end = markers[idx + 1].start() if idx + 1 < len(markers) else len(html)
         chunk = html[start:end]
 
-        # Extract rows containing filename and "<N> KB" / "<N> B"
-        row_matches = re.findall(r'<tr[^>]*>(.*?)</tr>', chunk, re.I | re.S)
+        # Extract innermost rows containing filename and "<N> KB" / "<N> B"
+        row_matches = re.findall(r'<tr[^>]*>((?:(?!<tr\b).)*?)</tr>', chunk, re.I | re.S)
         seen: set[str] = set()
         for row_html in row_matches:
             cells = [
@@ -104,10 +104,22 @@ def _parse_tsc_web_html(html: str) -> dict[str, Any]:
             if len(cells) < 2:
                 continue
             size_idx = next((i for i, c in enumerate(cells) if re.search(r'\b\d+\s*(?:KB|MB|B)\b', c, re.I)), None)
-            if size_idx is None or size_idx == 0:
-                continue
-            fname = cells[size_idx - 1].strip()
-            size_txt = cells[size_idx].strip()
+            if size_idx is not None and size_idx > 0:
+                fname = cells[size_idx - 1].strip()
+                size_txt = cells[size_idx].strip()
+            else:
+                unit_idx = next(
+                    (
+                        i
+                        for i in range(2, len(cells))
+                        if re.fullmatch(r'(?:KB|MB|B)', cells[i], re.I) and re.fullmatch(r'\d+', cells[i - 1])
+                    ),
+                    None,
+                )
+                if unit_idx is None:
+                    continue
+                fname = cells[unit_idx - 2].strip()
+                size_txt = f"{cells[unit_idx - 1]} {cells[unit_idx].upper()}"
             if not fname or fname in seen or fname.lower().startswith('upload file'):
                 continue
             seen.add(fname)
@@ -161,16 +173,46 @@ def _query_tspl_flash_files(ip: str, port: int = 9100, timeout: float = 3.0) -> 
     return {'info': {}, 'sections': sections, 'source': 'tspl'}
 
 
+def _http_get_lenient(ip: str, path: str, timeout: float = 4.0) -> str:
+    """Fetch a TSC MH341 web page, tolerating HTTP/0.9 responses without a status line."""
+    try:
+        with urlopen(f'http://{ip}{path}', timeout=timeout) as resp:
+            return resp.read(512 * 1024).decode('latin1', errors='replace')
+    except Exception:
+        with socket.create_connection((ip, 80), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            req = f'GET {path} HTTP/1.0\r\nHost: {ip}\r\nConnection: close\r\n\r\n'.encode('ascii')
+            sock.sendall(req)
+            chunks = []
+            total = 0
+            while total < 512 * 1024:
+                data = sock.recv(8192)
+                if not data:
+                    break
+                chunks.append(data)
+                total += len(data)
+        raw = b''.join(chunks)
+        if b'\r\n\r\n' in raw and raw[:5].upper() == b'HTTP/':
+            raw = raw.split(b'\r\n\r\n', 1)[1]
+        return raw.decode('latin1', errors='replace')
+
+
 def list_files(ip: str, timeout: float = 4.0) -> dict[str, Any]:
     """List files stored on TSC MH341 printer without printing any label."""
     last_err = None
-    for path in ('/file.htm', '/File.htm', '/'):
-        url = f'http://{ip}{path}'
+    for path in ('/cgi-bin/file.cgi', '/file.htm', '/File.htm', '/'):
         try:
-            with urlopen(url, timeout=timeout) as resp:
-                html = resp.read(512 * 1024).decode('latin1', errors='replace')
+            html = _http_get_lenient(ip, path, timeout=timeout)
             if re.search(r'(DRAM|FLASH|CARD|SYSTEM)\s+Device\s*:', html, re.I):
                 parsed = _parse_tsc_web_html(html)
+                if not parsed.get('info'):
+                    try:
+                        title_html = _http_get_lenient(ip, '/title.asp', timeout=min(timeout, 2.5))
+                        title_parsed = _parse_tsc_web_html(title_html)
+                        if title_parsed.get('info'):
+                            parsed['info'] = title_parsed['info']
+                    except Exception:
+                        pass
                 parsed['ip'] = ip
                 return parsed
         except Exception as exc:

@@ -653,7 +653,9 @@ def _resolve_tsc_ip(requested_ip=None):
     allowed = set()
     if default_tsc_ip:
         try:
-            allowed.add(_normalize_network_target(default_tsc_ip)[0])
+            norm = _normalize_network_target(default_tsc_ip)
+            if norm and norm != 'USB':
+                allowed.add(norm)
         except ValueError:
             pass
     for value in PRINTER_IP_MAP.values():
@@ -661,14 +663,18 @@ def _resolve_tsc_ip(requested_ip=None):
         if not clean_value or clean_value.upper() == 'USB':
             continue
         try:
-            allowed.add(_normalize_network_target(clean_value)[0])
+            norm = _normalize_network_target(clean_value)
+            if norm and norm != 'USB':
+                allowed.add(norm)
         except ValueError:
             continue
 
     candidate = str(requested_ip or default_tsc_ip).strip()
     if not candidate:
         raise ValueError('Brak skonfigurowanego adresu IP drukarki TSC.')
-    host, _port = _normalize_network_target(candidate)
+    host = _normalize_network_target(candidate)
+    if not host or host == 'USB':
+        raise ValueError('Nieprawidłowy adres IP drukarki TSC.')
     if allowed and host not in allowed:
         raise ValueError(f'Adres IP {host} nie znajduje się na dozwolonej liście drukarek TSC.')
     return host

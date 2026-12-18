@@ -18,6 +18,8 @@ class TscLabelManagerService:
 
     @staticmethod
     def _parse_bridge_response(response) -> tuple[bool, dict[str, Any], int]:
+        if isinstance(response, tuple):
+            response = response[0]
         try:
             data = response.json()
         except Exception:
