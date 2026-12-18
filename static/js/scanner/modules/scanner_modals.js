@@ -207,15 +207,104 @@ function submitScannerReturn() {
 }
 
 /* ─── Scanner Pallet Split (Odcięcie z nową etykietą) ──────── */
+let _scannerSplitUnitMode = 'kg';
+
+function _isScannerSplitPackaging() {
+  return Boolean(
+    currentPallet && (
+      currentPallet.inventory_type === 'Opakowanie' ||
+      currentPallet.is_pkg ||
+      currentPallet.unit === 'szt.' ||
+      currentPallet.unit === 'szt' ||
+      currentPallet.jednostka === 'szt.' ||
+      currentPallet.jednostka === 'szt'
+    )
+  );
+}
+
+function setScannerSplitUnit(mode) {
+  const isPkg = _isScannerSplitPackaging();
+  const factor = Number(currentPallet?.piece_weight_kg || 0);
+  if (!isPkg) {
+    _scannerSplitUnitMode = 'kg';
+  } else {
+    _scannerSplitUnitMode = (mode === 'kg' && factor > 0) ? 'kg' : 'szt';
+  }
+
+  const labelEl = document.getElementById('scannerSplitQtyLabel');
+  const qtyInput = document.getElementById('scannerSplitQty');
+  const sztBtn = document.getElementById('scannerSplitUnitSztBtn');
+  const kgBtn = document.getElementById('scannerSplitUnitKgBtn');
+
+  const isKg = _scannerSplitUnitMode === 'kg';
+  if (labelEl) {
+    labelEl.textContent = isKg ? 'Ilość do odcięcia (kg):' : 'Ilość do odcięcia (szt.):';
+  }
+  if (qtyInput) {
+    qtyInput.step = isKg ? '0.1' : '1';
+    qtyInput.placeholder = isKg ? '0.0' : '0';
+  }
+  if (sztBtn) {
+    sztBtn.style.background = !isKg ? '#0284c7' : '#0f172a';
+    sztBtn.style.color = !isKg ? '#ffffff' : '#cbd5e1';
+  }
+  if (kgBtn) {
+    kgBtn.style.background = isKg ? '#0284c7' : '#0f172a';
+    kgBtn.style.color = isKg ? '#ffffff' : '#cbd5e1';
+    kgBtn.disabled = !(factor > 0);
+    kgBtn.style.opacity = factor > 0 ? '1' : '0.45';
+    kgBtn.title = factor > 0 ? `Przelicznik: ${factor.toFixed(3)} kg/szt.` : 'Brak przelicznika kg/szt. dla tego opakowania';
+  }
+  syncScannerSplitHint();
+}
+
+function syncScannerSplitHint() {
+  const hintEl = document.getElementById('scannerSplitConvHint');
+  if (!hintEl) return;
+  const isPkg = _isScannerSplitPackaging();
+  const factor = Number(currentPallet?.piece_weight_kg || 0);
+  const rawVal = parseFloat(String(document.getElementById('scannerSplitQty')?.value || '').replace(',', '.'));
+  if (!isPkg || !(factor > 0) || isNaN(rawVal) || rawVal <= 0) {
+    hintEl.textContent = '';
+    return;
+  }
+  if (_scannerSplitUnitMode === 'kg') {
+    const pcs = Math.round(rawVal / factor);
+    hintEl.textContent = `${rawVal.toFixed(2)} kg → ${pcs} szt. (przelicznik ${factor.toFixed(3)} kg/szt.)`;
+  } else {
+    hintEl.textContent = `${Math.round(rawVal)} szt. ≈ ${(rawVal * factor).toFixed(2)} kg (przelicznik ${factor.toFixed(3)} kg/szt.)`;
+  }
+}
+
 function openScannerSplitModal() {
   if (!currentPallet) return;
+  const isPkg = _isScannerSplitPackaging();
+  const factor = Number(currentPallet.piece_weight_kg || 0);
   const maxQty = parseFloat(currentPallet.stan_magazynowy) || 0;
   const availEl = document.getElementById('scannerSplitAvailableQty');
-  if (availEl) availEl.textContent = maxQty.toFixed(1);
+  const availUnitEl = document.getElementById('scannerSplitAvailableUnit');
+  const switchEl = document.getElementById('scannerSplitUnitSwitch');
+
+  if (isPkg) {
+    if (availEl) availEl.textContent = Math.round(maxQty).toString();
+    if (availUnitEl) {
+      availUnitEl.textContent = factor > 0
+        ? `szt. (≈ ${(maxQty * factor).toFixed(1)} kg)`
+        : 'szt.';
+    }
+    if (switchEl) switchEl.style.display = 'flex';
+  } else {
+    if (availEl) availEl.textContent = maxQty.toFixed(1);
+    if (availUnitEl) availUnitEl.textContent = 'kg';
+    if (switchEl) switchEl.style.display = 'none';
+  }
+
   const qtyInput = document.getElementById('scannerSplitQty');
   if (qtyInput) qtyInput.value = '';
   const locInput = document.getElementById('scannerSplitTargetLoc');
   if (locInput) locInput.value = '';
+  setScannerSplitUnit(isPkg ? (factor > 0 ? 'kg' : 'szt') : 'kg');
+
   const overlay = document.getElementById('scannerSplitOverlay');
   if (overlay) overlay.style.display = 'flex';
   setTimeout(() => {
@@ -235,10 +324,12 @@ function closeScannerSplitModal() {
 
 function submitScannerSplit() {
   if (!currentPallet) return;
+  const isPkg = _isScannerSplitPackaging();
+  const factor = Number(currentPallet.piece_weight_kg || 0);
   const locInput = document.getElementById('scannerSplitTargetLoc');
   const targetLoc = locInput ? locInput.value.trim().toUpperCase() : '';
   const qtyInput = document.getElementById('scannerSplitQty');
-  const qty = parseFloat(qtyInput.value);
+  const rawQty = parseFloat(String(qtyInput.value || '').replace(',', '.'));
   const maxQty = parseFloat(currentPallet.stan_magazynowy) || 0;
 
   if (!targetLoc) {
@@ -246,13 +337,36 @@ function submitScannerSplit() {
     if (locInput) locInput.focus();
     return;
   }
-  if (isNaN(qty) || qty <= 0) {
-    showToast('Podaj wagę do odcięcia większą od 0!', 'warn');
+  if (isNaN(rawQty) || rawQty <= 0) {
+    showToast('Podaj ilość do odcięcia większą od 0!', 'warn');
     if (qtyInput) qtyInput.focus();
     return;
   }
+
+  let qty = rawQty;
+  if (isPkg) {
+    if (_scannerSplitUnitMode === 'kg') {
+      if (!(factor > 0)) {
+        showToast('Brak przelicznika kg/szt. — przełącz na wpis w szt.', 'warn');
+        return;
+      }
+      qty = Math.round(rawQty / factor);
+      if (qty <= 0) {
+        showToast('Po przeliczeniu z kg wyszło 0 szt. — podaj większą wagę.', 'warn');
+        return;
+      }
+    } else {
+      if (!Number.isInteger(rawQty)) {
+        showToast('Ilość opakowań w szt. musi być liczbą całkowitą.', 'warn');
+        return;
+      }
+      qty = Math.round(rawQty);
+    }
+  }
+
+  const unitLabel = isPkg ? 'szt.' : 'kg';
   if (qty >= maxQty) {
-    showToast(`Ilość do odcięcia (${qty} kg) musi być mniejsza niż dostępna masa (${maxQty} kg). Aby przenieść całość, użyj zwykłego przesunięcia.`, 'warn');
+    showToast(`Ilość do odcięcia (${qty} ${unitLabel}) musi być mniejsza niż dostępny stan (${maxQty} ${unitLabel}). Aby przenieść całość, użyj zwykłego przesunięcia.`, 'warn');
     return;
   }
 
@@ -278,25 +392,11 @@ function submitScannerSplit() {
     .then(d => {
       if (d.success) {
         closeScannerSplitModal();
-        const isPkg = Boolean(
-          currentPallet && (
-            currentPallet.inventory_type === 'Opakowanie' ||
-            currentPallet.is_pkg ||
-            currentPallet.unit === 'szt.' ||
-            currentPallet.unit === 'szt' ||
-            currentPallet.jednostka === 'szt.' ||
-            currentPallet.jednostka === 'szt'
-          )
-        );
         const targetPalletCode = currentPallet ? (currentPallet.nr_palety || 'SUR-' + currentPallet.id) : null;
         if (d.split_info && d.split_info.is_split && d.split_info.new_sscc) {
-          if (!isPkg) {
-            showToast(`✅ Odcięto ${d.split_info.moved_qty} kg na nową paletę (${d.split_info.new_sscc}). Drukowanie etykiety...`, 'success');
-            if (typeof window.printSplitPalletLabel === 'function') {
-              window.printSplitPalletLabel(d.split_info.new_sscc, typeof LINIA !== 'undefined' ? LINIA : 'AGRO');
-            }
-          } else {
-            showToast(`✅ Pomyślnie odcięto ${d.split_info.moved_qty} szt. opakowania (${d.split_info.new_sscc}).`, 'success');
+          showToast(`✅ Odcięto ${d.split_info.moved_qty} ${unitLabel} na nową paletę (${d.split_info.new_sscc}). Drukowanie etykiety...`, 'success');
+          if (typeof window.printSplitPalletLabel === 'function') {
+            window.printSplitPalletLabel(d.split_info.new_sscc, typeof LINIA !== 'undefined' ? LINIA : 'AGRO');
           }
         }
         if (targetPalletCode) {

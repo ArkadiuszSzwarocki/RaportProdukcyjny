@@ -26,10 +26,21 @@
 
     <div class="scn-field-block">
       <div class="scn-dark-label-row">
-        <label class="scn-dark-label" for="scannerSplitQty">Ilość do odcięcia (kg):</label>
-        <span class="scn-avail-hint">Dostępne: <strong id="scannerSplitAvailableQty" class="scn-text-sky">0.0</strong> kg</span>
+        <label class="scn-dark-label" for="scannerSplitQty" id="scannerSplitQtyLabel">Ilość do odcięcia (kg):</label>
+        <span class="scn-avail-hint">Dostępne: <strong id="scannerSplitAvailableQty" class="scn-text-sky">0.0</strong> <span id="scannerSplitAvailableUnit">kg</span></span>
       </div>
-      <input type="number" id="scannerSplitQty" class="scn-dark-input scn-dark-input--sky" step="0.1" placeholder="0.0">
+      <div id="scannerSplitUnitSwitch" style="display:none;gap:8px;margin-bottom:8px;">
+        <button type="button" id="scannerSplitUnitSztBtn" onclick="setScannerSplitUnit('szt')"
+          style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid #38bdf8;font-weight:700;cursor:pointer;">
+          Wpisz w szt.
+        </button>
+        <button type="button" id="scannerSplitUnitKgBtn" onclick="setScannerSplitUnit('kg')"
+          style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid #38bdf8;font-weight:700;cursor:pointer;">
+          Wpisz w kg (przelicznik)
+        </button>
+      </div>
+      <input type="number" id="scannerSplitQty" class="scn-dark-input scn-dark-input--sky" step="0.1" placeholder="0.0" oninput="syncScannerSplitHint()">
+      <div id="scannerSplitConvHint" style="margin-top:6px;font-size:12px;color:#7dd3fc;min-height:16px;"></div>
     </div>
 
     <div class="scn-dark-actions">
