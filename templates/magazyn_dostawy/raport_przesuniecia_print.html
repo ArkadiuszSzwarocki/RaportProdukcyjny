@@ -665,14 +665,28 @@
                             {% endif %}
                         </td>
                         <td class="center action-col">
+                            <div style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;">
                             {% if row.nr_palety and row.nr_palety != '-' %}
                             <button type="button" class="btn-row-reprint" title="Wydrukuj etykietę tej palety"
                                 onclick="reprintRowLabel('{{ row.nr_palety }}', '{{ (row.product_name or '')|replace("'", "\\'") }}', '{{ row.nr_partii }}', '{{ row.data_produkcji }}', '{{ row.data_przydatnosci }}', {{ row.qty }}, '{{ 'packaging' if row.unit == 'szt' else 'surowiec' }}')">
                                 <span class="material-icons" style="font-size: 14px;">print</span> Drukuj
                             </button>
-                            {% else %}
+                            {% elif not (can_correct_delivery and not row.rejected) %}
                             -
                             {% endif %}
+                            {% if can_correct_delivery and not row.rejected %}
+                            <button type="button" class="btn-row-reprint" style="border-color:#d97706;color:#92400e;background:#fffbeb;" title="Koryguj ilość w dostawie i magazynie (Admin)"
+                                data-item-index="{{ row.item_index }}"
+                                data-item-id="{{ row.item_id }}"
+                                data-nr-palety="{{ row.nr_palety if row.nr_palety != '-' else '' }}"
+                                data-product-name="{{ row.product_name }}"
+                                data-current-qty="{{ row.qty }}"
+                                data-unit="{{ row.unit }}"
+                                onclick="openDeliveryQtyModal(this)">
+                                <span class="material-icons" style="font-size: 14px;">edit</span> Koryguj
+                            </button>
+                            {% endif %}
+                            </div>
                         </td>
                         {% if ns.has_rejections %}
                         <td>{{ row.rejected_reason if row.rejected else '-' }}</td>
@@ -964,5 +978,6 @@
     {% if session.get('rola','')|lower == 'masteradmin' %}
     <p class="footer-actions"><a href="{{ url_for('magazyn_dostawy.movement_print_history',q=dostawa.order_ref or dostawa.id) }}">Historia kliknięć Drukuj</a></p>
     {% endif %}
+    {% include 'magazyn_dostawy/_delivery_qty_correction_modal.html' %}
 </body>
 </html>

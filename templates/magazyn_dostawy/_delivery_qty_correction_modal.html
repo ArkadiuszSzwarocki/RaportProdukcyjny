@@ -1,0 +1,125 @@
+{% if can_correct_delivery %}
+<div id="deliveryQtyModal" class="action-col" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;max-width:460px;width:100%;padding:20px;box-shadow:0 20px 45px rgba(15,23,42,0.22);font-family:inherit;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:17px;color:#0f172a;">Korekta ilości w dostawie</h3>
+            <button type="button" onclick="closeDeliveryQtyModal()" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>
+        </div>
+        <div id="dqmMeta" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:#334155;line-height:1.5;"></div>
+        <div style="margin-bottom:12px;">
+            <label for="dqmNewQty" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Nowa ilość (<span id="dqmUnit">szt</span>)</label>
+            <input id="dqmNewQty" type="number" step="any" min="0.001" style="width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;font-weight:700;">
+        </div>
+        <div style="margin-bottom:14px;">
+            <label for="dqmReason" style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Powód korekty</label>
+            <input id="dqmReason" type="text" placeholder="np. Różnica ilości podczas rozkładania dostawy" style="width:100%;padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">
+        </div>
+        <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:8px 10px;margin-bottom:14px;font-size:12px;color:#92400e;">
+            Korekta zaktualizuje jednocześnie dokument dostawy, stan palety w magazynie (o różnicę ilości) oraz zapisze wpis w historii palety.
+        </div>
+        <div id="dqmError" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:12px;color:#b91c1c;font-weight:700;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" onclick="closeDeliveryQtyModal()" class="btn">Anuluj</button>
+            <button type="button" id="dqmSubmitBtn" onclick="submitDeliveryQtyCorrection()" class="btn-print-action primary">Zapisz korektę</button>
+        </div>
+    </div>
+</div>
+<script>
+(function() {
+    const correctionUrl = {{ url_for('magazyn_dostawy.api_korekta_ilosci', dostawa_id=dostawa.id) | tojson }};
+    let activeCorrectionTarget = null;
+
+    window.openDeliveryQtyModal = function(btn) {
+        const modal = document.getElementById('deliveryQtyModal');
+        if (!modal || !btn) return;
+        const itemIndex = Number(btn.dataset.itemIndex);
+        const itemId = btn.dataset.itemId || '';
+        const nrPalety = btn.dataset.nrPalety || '';
+        const productName = btn.dataset.productName || '';
+        const currentQty = btn.dataset.currentQty || '';
+        const unit = btn.dataset.unit || 'szt';
+
+        activeCorrectionTarget = { item_index: itemIndex, item_id: itemId, nr_palety: nrPalety };
+        const meta = document.getElementById('dqmMeta');
+        meta.innerHTML = '';
+        const line1 = document.createElement('div');
+        line1.innerHTML = '<strong>Produkt:</strong> ';
+        line1.appendChild(document.createTextNode(productName));
+        const line2 = document.createElement('div');
+        line2.innerHTML = '<strong>Paleta (SSCC):</strong> ';
+        line2.appendChild(document.createTextNode(nrPalety || '-'));
+        const line3 = document.createElement('div');
+        line3.innerHTML = '<strong>Obecna ilość w dostawie:</strong> ';
+        line3.appendChild(document.createTextNode(currentQty + ' ' + unit));
+        meta.appendChild(line1);
+        meta.appendChild(line2);
+        meta.appendChild(line3);
+
+        document.getElementById('dqmUnit').textContent = unit;
+        const input = document.getElementById('dqmNewQty');
+        input.value = currentQty;
+        document.getElementById('dqmReason').value = '';
+        const err = document.getElementById('dqmError');
+        err.style.display = 'none';
+        err.textContent = '';
+
+        modal.style.display = 'flex';
+        setTimeout(() => { input.focus(); input.select(); }, 30);
+    };
+
+    window.closeDeliveryQtyModal = function() {
+        const modal = document.getElementById('deliveryQtyModal');
+        if (modal) modal.style.display = 'none';
+        activeCorrectionTarget = null;
+    };
+
+    window.submitDeliveryQtyCorrection = async function() {
+        if (!activeCorrectionTarget) return;
+        const err = document.getElementById('dqmError');
+        const btn = document.getElementById('dqmSubmitBtn');
+        const newQtyVal = document.getElementById('dqmNewQty').value;
+        const reasonVal = document.getElementById('dqmReason').value;
+
+        err.style.display = 'none';
+        if (!newQtyVal || Number(newQtyVal) <= 0) {
+            err.textContent = 'Podaj poprawną ilość większą od zera.';
+            err.style.display = 'block';
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Zapisywanie...';
+        try {
+            const resp = await fetch(correctionUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    item_index: activeCorrectionTarget.item_index,
+                    item_id: activeCorrectionTarget.item_id,
+                    nr_palety: activeCorrectionTarget.nr_palety,
+                    new_quantity: newQtyVal,
+                    reason: reasonVal
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                err.textContent = data.error || 'Nie udało się zapisać korekty.';
+                err.style.display = 'block';
+                return;
+            }
+            closeDeliveryQtyModal();
+            if (typeof showReportToast === 'function') {
+                showReportToast(data.message || 'Zapisano korektę ilości.', 'success');
+            }
+            setTimeout(() => window.location.reload(), 650);
+        } catch (e) {
+            err.textContent = 'Błąd połączenia z serwerem.';
+            err.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Zapisz korektę';
+        }
+    };
+})();
+</script>
+{% endif %}

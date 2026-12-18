@@ -80,6 +80,10 @@ def enforce_logistics_permissions(default_line='ALL'):
         raw_role in {'admin', 'administrator', 'lider'} or raw_role.startswith('lider') or worker_role(raw_role) in {'admin', 'lider'}
     ):
         return None
+    if request.endpoint == 'magazyn_dostawy.api_korekta_ilosci':
+        if raw_role in {'admin', 'administrator', 'zarzad', 'zarząd'} or worker_role(raw_role) in {'admin', 'masteradmin'}:
+            return None
+        return jsonify(success=False, error='forbidden'), 403
     if line == 'CENTRALA':
         line = 'ALL'
     if line not in {'PSD', 'AGRO', 'OSIP', 'ALL'}:

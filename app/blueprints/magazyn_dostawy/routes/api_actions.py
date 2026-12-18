@@ -689,3 +689,31 @@ def api_workflow_confirm_putaway(dostawa_id):
         "nr_palety": result.get("nr_palety"),
         "message": f"Paleta rozmieszczona na {scanned_location}."
     })
+
+
+@magazyn_dostawy_bp.route('/api/korekta-ilosci/<dostawa_id>', methods=['POST'])
+@login_required
+def api_korekta_ilosci(dostawa_id):
+    """Admin/MasterAdmin/Zarzad quantity correction for a delivery item (syncs delivery + warehouse pallet)."""
+    from app.services.magazyn_dostawy.commands.delivery_correction_service import DeliveryCorrectionService
+
+    if not DeliveryCorrectionService.can_correct_delivery(session.get('rola') or session.get('role') or ''):
+        return jsonify({"success": False, "error": "Brak uprawnień do korekty ilości dostawy (wymagany Admin / Zarząd)."}), 403
+
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "error": "Nieprawidłowe dane żądania."}), 400
+
+    success, result = DeliveryCorrectionService.correct_item_quantity(
+        dostawa_id,
+        data.get('new_quantity'),
+        item_index=data.get('item_index'),
+        item_id=data.get('item_id'),
+        nr_palety=data.get('nr_palety'),
+        reason=data.get('reason') or '',
+        login=session.get('login', 'system'),
+    )
+    if not success:
+        return jsonify({"success": False, **result}), 400
+    return jsonify({"success": True, **result}), 200
+

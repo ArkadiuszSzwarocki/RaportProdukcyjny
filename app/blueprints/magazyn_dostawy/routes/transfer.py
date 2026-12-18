@@ -501,6 +501,8 @@ def raport_przesuniecia(dostawa_id):
 
             row_data = {
                 'lp': idx,
+                'item_index': idx - 1,
+                'item_id': item.get('id') or '',
                 'product_name': product_name,
                 'qty': qty,
                 'unit': unit,
@@ -519,6 +521,7 @@ def raport_przesuniecia(dostawa_id):
                 'rejected_at': item.get('rejected_at') or '-',
                 'rejected_reason': item.get('rejected_reason') or '-',
                 'status_label': status_label,
+                'quantity_corrections': item.get('quantity_corrections') or [],
             }
             rows.append(row_data)
 
@@ -574,6 +577,12 @@ def raport_przesuniecia(dostawa_id):
             items
         )
 
+        from app.services.magazyn_dostawy.commands.delivery_correction_service import DeliveryCorrectionService
+        can_correct_delivery = (
+            str(dostawa.get('status') or '').upper() != 'CANCELLED'
+            and DeliveryCorrectionService.can_correct_delivery(session.get('rola') or session.get('role') or '')
+        )
+
         return render_template(
             template_name,
             dostawa=dostawa,
@@ -590,6 +599,7 @@ def raport_przesuniecia(dostawa_id):
             lokalizacja_do_str=lokalizacja_do_str,
             is_osip_destination=is_osip_destination,
             printers=printers,
+            can_correct_delivery=can_correct_delivery,
             created_at_str=_safe_datetime_str(dostawa.get('created_at')),
             confirmed_at_str=_safe_datetime_str(dostawa.get('potwierdzone_at')),
             generated_at=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
