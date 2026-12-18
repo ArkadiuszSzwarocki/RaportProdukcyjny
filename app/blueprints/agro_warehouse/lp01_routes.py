@@ -5,6 +5,17 @@ from app.services.lp01_service import Lp01Service
 from app.services.warehouse_v2_service import WarehouseV2Service
 from app.utils.location_validator import validate_warehouse_location
 
+def _can_merge_lp01_to_mother() -> bool:
+    from app.core.hall_roles import worker_role
+    from app.decorators import _normalize_role
+    raw = _normalize_role(session.get('rola') or session.get('role'))
+    return (
+        raw in {'masteradmin', 'admin', 'administrator', 'zarzad', 'zarząd', 'lider'}
+        or raw.startswith('lider')
+        or worker_role(raw) in {'masteradmin', 'admin', 'lider'}
+    )
+
+
 @agro_warehouse_bp.route('/agro/maszyna/lp01')
 @login_required
 def lp01_view():
@@ -20,7 +31,8 @@ def lp01_view():
         kpis=kpis,
         active_items=active_items,
         history=history,
-        available_stock=available_stock
+        available_stock=available_stock,
+        can_merge_to_mother=_can_merge_lp01_to_mother(),
     )
 
 @agro_warehouse_bp.route('/api/lp01/items', methods=['GET'])
@@ -238,3 +250,23 @@ def api_lp01_film_swap():
         return jsonify(success=ok, message=message), 200 if ok else 400
     except (ValueError, TypeError) as error:
         return jsonify(success=False, message=str(error)), 400
+
+
+@agro_warehouse_bp.route('/api/lp01/merge-to-mother', methods=['POST'])
+@login_required
+def api_lp01_merge_to_mother():
+    """Anuluje błędnie utworzoną/nieużytą rolkę z LP01 i scala ją z powrotem z paletą matką."""
+    if not _can_merge_lp01_to_mother():
+        return jsonify(success=False, error='Brak uprawnień (wymagany Lider / Admin / MasterAdmin).'), 403
+    data = request.get_json(silent=True) or {}
+    item_id = data.get('id')
+    if not item_id:
+        return jsonify(success=False, error='Brak ID rolki.'), 400
+    ok, msg = Lp01Service.cancel_split_and_merge_to_mother(
+        item_id=int(item_id),
+        mother_sscc=data.get('mother_sscc'),
+        user_login=session.get('login', 'nieznany'),
+        linia=data.get('linia', 'AGRO'),
+        reason=data.get('reason') or '',
+    )
+    return jsonify(success=ok, message=msg, error=None if ok else msg), (200 if ok else 400)

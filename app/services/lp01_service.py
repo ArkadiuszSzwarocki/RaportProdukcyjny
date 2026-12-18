@@ -452,3 +452,172 @@ class Lp01Service:
             return items
         finally:
             conn.close()
+
+    @staticmethod
+    def cancel_split_and_merge_to_mother(
+        item_id: int,
+        mother_sscc: str | None = None,
+        user_login: str = 'nieznany',
+        linia: str = 'AGRO',
+        reason: str = '',
+    ):
+        """Anuluje błędnie utworzoną/nieużytą rolkę z LP01 i scala jej stan z powrotem z paletą matką."""
+        import re
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor(dictionary=True)
+            table_opk = get_table_name('magazyn_opakowania', linia)
+
+            cursor.execute(f"SELECT * FROM {table_opk} WHERE id = %s FOR UPDATE", (int(item_id),))
+            item = cursor.fetchone()
+            if not item:
+                return False, 'Nie znaleziono rolki na maszynie LP01.'
+
+            item_loc = str(item.get('lokalizacja') or '').strip().upper()
+            if item_loc not in {'LP01', 'MASZYNA'}:
+                return False, f"Rolka nie znajduje się na LP01 (obecna lokalizacja: {item_loc or 'brak'})."
+
+            qty = round(float(item.get('stan_magazynowy') or 0), 3)
+            if qty <= 0:
+                return False, 'Rolka ma już stan 0.'
+
+            from app.services.magazyn_dostawy.commands.pallet_lock_manager import PalletLockManager
+            if item.get('is_blocked') or PalletLockManager.has_quality_or_manual_block(cursor, item.get('nr_palety')):
+                return False, 'Rolka ma aktywną blokadę LAB lub ręczną.'
+
+            cursor.execute(
+                "SELECT id FROM agro_plan_opakowania WHERE opakowanie_id = %s LIMIT 1",
+                (int(item_id),),
+            )
+            if cursor.fetchone():
+                return (
+                    False,
+                    'Ta rolka była już użyta lub przypisana do zlecenia produkcyjnego — nie można anulować podziału. '
+                    'Użyj opcji „Zwróć do magazynu”.',
+                )
+
+            child_sscc = str(item.get('nr_palety') or '').strip()
+            resolved_mother = str(mother_sscc or '').strip().upper()
+            if not resolved_mother:
+                cursor.execute(
+                    """
+                    SELECT komentarz FROM palety_historia
+                    WHERE paleta_id = %s AND komentarz LIKE '%%palety matki%%'
+                    ORDER BY id DESC LIMIT 1
+                    """,
+                    (int(item_id),),
+                )
+                hist_row = cursor.fetchone()
+                if hist_row and hist_row.get('komentarz'):
+                    m = re.search(r'palety\s+matki\s+([A-Z0-9_-]+)', str(hist_row['komentarz']), re.I)
+                    if m:
+                        resolved_mother = m.group(1).strip().upper()
+
+            if not resolved_mother:
+                cursor.execute(
+                    """
+                    SELECT p.nr_palety FROM magazyn_opakowania_rolki r
+                    JOIN magazyn_opakowania p ON p.id = r.parent_opakowanie_id
+                    WHERE r.lp01_opakowanie_id = %s
+                    ORDER BY r.id DESC LIMIT 1
+                    """,
+                    (int(item_id),),
+                )
+                sub_parent = cursor.fetchone()
+                if sub_parent and sub_parent.get('nr_palety'):
+                    resolved_mother = str(sub_parent['nr_palety']).strip().upper()
+
+            if not resolved_mother:
+                return False, 'Nie udało się ustalić numeru SSCC palety matki.'
+
+            cursor.execute(
+                f"SELECT * FROM {table_opk} WHERE UPPER(nr_palety) = %s ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                (resolved_mother,),
+            )
+            mother = cursor.fetchone()
+            if not mother:
+                return False, f"Nie znaleziono palety matki {resolved_mother}."
+            if int(mother['id']) == int(item['id']):
+                return False, 'Rolka nie może zostać scalona sama ze sobą.'
+
+            child_name = str(item.get('nazwa') or '').strip()
+            mother_name = str(mother.get('nazwa') or '').strip()
+            if child_name.lower() != mother_name.lower():
+                return (
+                    False,
+                    f"Niezgodność nazw opakowań: rolka '{child_name}' vs paleta matka '{mother_name}'.",
+                )
+
+            mother_before = round(float(mother.get('stan_magazynowy') or 0), 3)
+            mother_after = round(mother_before + qty, 3)
+            mother_loc = str(mother.get('lokalizacja') or '').strip() or 'MAGAZYN'
+            clean_reason = str(reason or '').strip() or 'Błędne utworzenie rolki — cofnięcie podziału i scalenie z paletą matką'
+
+            cursor.execute(
+                f"UPDATE {table_opk} SET stan_magazynowy = %s, updated_at = NOW() WHERE id = %s",
+                (mother_after, int(mother['id'])),
+            )
+            cursor.execute(
+                f"UPDATE {table_opk} SET stan_magazynowy = 0, lokalizacja = 'ARCHIWUM', updated_at = NOW() WHERE id = %s",
+                (int(item['id']),),
+            )
+
+            try:
+                cursor.execute(
+                    "UPDATE magazyn_opakowania_rolki SET ilosc_szt = 0, waga_kg = 0, status = 'ZUZYTA', updated_at = NOW() "
+                    "WHERE lp01_opakowanie_id = %s",
+                    (int(item['id']),),
+                )
+            except Exception:
+                pass
+
+            child_comment = (
+                f"Anulowano podział rolki {child_sscc} ({qty:g} szt.) i scalono z paletą matką "
+                f"{resolved_mother} ({mother_before:g} -> {mother_after:g} szt.). Powód: {clean_reason}"
+            )
+            mother_comment = (
+                f"Scalono z powrotem anulowaną rolkę {child_sscc} (+{qty:g} szt., "
+                f"stan: {mother_before:g} -> {mother_after:g} szt.). Powód: {clean_reason}"
+            )
+            for pid, p_sscc, akcja, comm, q_before, q_after in (
+                (int(item['id']), child_sscc, 'ANULOWANIE_PODZIALU', child_comment, qty, 0.0),
+                (int(mother['id']), resolved_mother, 'SCALENIE_Z_ROLKA', mother_comment, mother_before, mother_after),
+            ):
+                try:
+                    cursor.execute(
+                        "INSERT INTO palety_historia "
+                        "(paleta_id, nr_palety, linia, typ_palety, akcja, lokalizacja_zrodlowa, lokalizacja_docelowa, "
+                        "komentarz, user_login, quantity_before, quantity_after) "
+                        "VALUES (%s, %s, %s, 'opakowanie', %s, %s, %s, %s, %s, %s, %s)",
+                        (pid, p_sscc, linia, akcja, item_loc, mother_loc, comm, user_login, q_before, q_after),
+                    )
+                except Exception:
+                    cursor.execute(
+                        "INSERT INTO palety_historia "
+                        "(paleta_id, nr_palety, linia, typ_palety, akcja, lokalizacja_zrodlowa, lokalizacja_docelowa, "
+                        "komentarz, user_login) "
+                        "VALUES (%s, %s, %s, 'opakowanie', %s, %s, %s, %s, %s)",
+                        (pid, p_sscc, linia, akcja, item_loc, mother_loc, comm, user_login),
+                    )
+
+            conn.commit()
+            try:
+                from app.utils.audit import audit_log
+                audit_log(
+                    'Anulowanie podziału rolki i scalenie z paletą matką',
+                    f"Rolka={child_sscc} ({qty:g} szt.) -> Matka={resolved_mother} ({mother_before:g}->{mother_after:g} szt.), powód={clean_reason}",
+                )
+            except Exception:
+                pass
+
+            return (
+                True,
+                f"Anulowano rolkę {child_sscc} i scalono {qty:g} szt. z paletą matką {resolved_mother} "
+                f"(nowy stan matki: {mother_after:g} szt. na {mother_loc}).",
+            )
+        except Exception as exc:
+            if conn:
+                conn.rollback()
+            return False, f"Błąd anulowania i scalania rolki: {exc}"
+        finally:
+            conn.close()

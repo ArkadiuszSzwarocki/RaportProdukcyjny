@@ -327,6 +327,12 @@
             <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
             <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie</button>
           {% endif %}
+          {% if can_merge_to_mother and not it.assigned_plan_id and not it.is_blocked and it.typ == 'Opakowanie' %}
+            <button type="button" class="btn btn-outline" style="border-color:#d97706;color:#92400e;background:#fffbeb;"
+              data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}"
+              data-sscc="{{ it.nr_palety or '' }}" data-mother="{{ it.mother_sscc or '' }}"
+              onclick="confirmMergeToMother(this)">Cofnij podział / Scal z matką</button>
+          {% endif %}
           </footer>
         </article>
         {% else %}<p>Brak materiałów na LP01. Wydaj materiał skanerem magazynowym na stanowisko LP01.</p>{% endfor %}
@@ -830,6 +836,48 @@ function submitReturnFromLp01() {
     .catch(err => {
         btn.disabled = false;
         btn.innerHTML = '<span class="material-icons" style="font-size:16px;">check</span> Potwierdź zwrot';
+        alert('Błąd sieci: ' + err);
+    });
+}
+
+function confirmMergeToMother(btn) {
+    const id = btn.dataset.id;
+    const name = btn.dataset.name || 'Rolka';
+    const qty = btn.dataset.qty || '0';
+    const sscc = btn.dataset.sscc || '';
+    const defaultMother = btn.dataset.mother || '';
+    const motherInput = prompt(
+        `Anulować błędnie utworzoną rolkę ${sscc} (${name}, ${qty} szt.) i scalić jej ilość z paletą matką?\n\nPodaj / potwierdź SSCC palety matki:`,
+        defaultMother
+    );
+    if (motherInput === null) return;
+    const motherSscc = String(motherInput || '').trim().toUpperCase();
+    if (!motherSscc) {
+        alert('Podaj numer SSCC palety matki (np. OPK...).');
+        return;
+    }
+    btn.disabled = true;
+    fetch('/api/lp01/merge-to-mother', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            id: id,
+            mother_sscc: motherSscc,
+            linia: '{{ linia }}'
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        btn.disabled = false;
+        if (data.success) {
+            alert(data.message || 'Rolka została anulowana i scalona z paletą matką.');
+            location.reload();
+        } else {
+            alert(data.error || data.message || 'Nie udało się scalić rolki.');
+        }
+    })
+    .catch(err => {
+        btn.disabled = false;
         alert('Błąd sieci: ' + err);
     });
 }
