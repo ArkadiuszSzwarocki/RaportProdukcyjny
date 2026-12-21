@@ -272,7 +272,7 @@ class DeliveryCorrectionService:
             conn.commit()
 
             try:
-                from app.utils.audit import audit_log
+                from app.core.audit import audit_log
 
                 audit_log(
                     'Korekta ilości dostawy',

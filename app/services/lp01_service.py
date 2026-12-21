@@ -602,7 +602,7 @@ class Lp01Service:
 
             conn.commit()
             try:
-                from app.utils.audit import audit_log
+                from app.core.audit import audit_log
                 audit_log(
                     'Anulowanie podziału rolki i scalenie z paletą matką',
                     f"Rolka={child_sscc} ({qty:g} szt.) -> Matka={resolved_mother} ({mother_before:g}->{mother_after:g} szt.), powód={clean_reason}",
