@@ -167,7 +167,9 @@
         if (data.oproznianie && data.oproznianie_snapshot) {
             const snapTs = data.oproznianie_snapshot.timestamp;
             const lastLocalTs = localStorage.getItem('lastOproznianieTs');
-            if (lastLocalTs !== String(snapTs) && window.lastOproznianieTimestamp !== snapTs) {
+            const snoozeUntil = Number(localStorage.getItem('oproznianieSnoozeUntil') || 0);
+            const isSnoozed = snoozeUntil > Date.now();
+            if (!isSnoozed && lastLocalTs !== String(snapTs) && window.lastOproznianieTimestamp !== snapTs) {
                 window.lastOproznianieTimestamp = snapTs;
                 localStorage.setItem('lastOproznianieTs', snapTs);
 
@@ -207,12 +209,13 @@
                         <input type="number" id="oproznianie-waga-input" style="padding: 10px; font-size: 1.3em; width: 140px; border: 2px solid #3498db; border-radius: 6px; text-align: center; font-weight: bold;" placeholder="np. 350" autofocus>
                         <button id="oproznianie-zapisz-btn" style="padding: 10px 24px; font-size: 1.1em; background: #27ae60; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: background 0.2s;">Zapisz paletę</button>
                     </div>
-                    <button id="oproznianie-anuluj-btn" style="margin-top: 18px; background: none; border: none; color: #7f8c8d; cursor: pointer; text-decoration: underline; font-size: 0.9em;">Zamknij (nie dodawaj palety)</button>
+                    <button id="oproznianie-anuluj-btn" style="margin-top: 18px; background: none; border: none; color: #7f8c8d; cursor: pointer; text-decoration: underline; font-size: 0.9em;">Zamknij i wycisz na 10 min (nie dodawaj palety)</button>
                 </div>
             `;
             document.body.appendChild(modal);
 
             document.getElementById('oproznianie-anuluj-btn').addEventListener('click', () => {
+                localStorage.setItem('oproznianieSnoozeUntil', String(Date.now() + 10 * 60 * 1000));
                 modal.style.display = 'none';
             });
 
