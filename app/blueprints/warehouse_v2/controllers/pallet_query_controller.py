@@ -28,6 +28,11 @@ class PalletQueryController:
         pallet_id = request.args.get('id')
         pallet_type = request.args.get('type')
         linia = request.args.get('linia', 'PSD')
+        sscc = (request.args.get('sscc') or '').strip()
+        req_location = (request.args.get('location') or '').strip().upper()
+        if not sscc and pallet_id and any(str(pallet_id).upper().startswith(prefix) for prefix in ('PSD', 'AGR', 'PAL', 'SUR', 'OPK', 'DOD')):
+            sscc = str(pallet_id).strip()
+        is_pending_req = req_location.startswith('OCZEK') or req_location == 'BUFOR_WORKOWANIE'
         
         if not pallet_id or not pallet_type:
             return jsonify({'success': False, 'error': 'Brak parametrów'}), 400
@@ -36,18 +41,33 @@ class PalletQueryController:
         try:
             cur = conn.cursor(dictionary=True)
             t_type = (pallet_type or '').strip()
+            row = None
             if t_type == 'Surowiec':
                 t_name = get_table_name('magazyn_surowce', linia)
-                cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                if sscc:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE nr_palety = %s", (sscc,))
+                else:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                row = cur.fetchone()
             elif t_type == 'Opakowanie':
                 t_name = get_table_name('magazyn_opakowania', linia)
-                cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                if sscc:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {t_name} WHERE nr_palety = %s", (sscc,))
+                else:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                row = cur.fetchone()
             elif t_type == 'Dodatek':
                 t_name = 'magazyn_dodatki'
-                cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
-            else:
+                if sscc:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE nr_palety = %s", (sscc,))
+                else:
+                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {t_name} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                row = cur.fetchone()
+            elif not is_pending_req:
                 t_name = get_table_name('magazyn_palety', linia)
                 table_plan = get_table_name('plan_produkcji', linia)
+                where_sql = "m.nr_palety = %s" if sscc else "m.id = %s OR m.nr_palety = %s"
+                where_params = (sscc,) if sscc else (pallet_id, pallet_id)
                 cur.execute(f"""
                     SELECT m.*, 
                            COALESCE(NULLIF(TRIM(m.produkt), ''), plan.produkt, 'Nieznany produkt') as productName, 
@@ -59,21 +79,31 @@ class PalletQueryController:
                            COALESCE(m.created_at, m.data_potwierdzenia) as created_at
                     FROM {t_name} m
                     LEFT JOIN {table_plan} plan ON m.plan_id = plan.id
-                    WHERE m.id = %s OR m.nr_palety = %s
-                """, (pallet_id, pallet_id))
+                    WHERE {where_sql}
+                """, where_params)
+                row = cur.fetchone()
                 
-            row = cur.fetchone()
             if not row and t_type != 'Dodatek':
                 alt_linia = 'PSD' if str(linia).upper() == 'AGRO' else 'AGRO'
                 if t_type == 'Surowiec':
                     alt_t = get_table_name('magazyn_surowce', alt_linia)
-                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {alt_t} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                    if sscc:
+                        cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {alt_t} WHERE nr_palety = %s", (sscc,))
+                    else:
+                        cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'kg' as unit FROM {alt_t} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                    row = cur.fetchone()
                 elif t_type == 'Opakowanie':
                     alt_t = get_table_name('magazyn_opakowania', alt_linia)
-                    cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {alt_t} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
-                else:
+                    if sscc:
+                        cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {alt_t} WHERE nr_palety = %s", (sscc,))
+                    else:
+                        cur.execute(f"SELECT *, nazwa as productName, stan_magazynowy as amount, 'szt' as unit FROM {alt_t} WHERE id = %s OR nr_palety = %s", (pallet_id, pallet_id))
+                    row = cur.fetchone()
+                elif not is_pending_req:
                     alt_t = get_table_name('magazyn_palety', alt_linia)
                     alt_plan = get_table_name('plan_produkcji', alt_linia)
+                    where_sql = "m.nr_palety = %s" if sscc else "m.id = %s OR m.nr_palety = %s"
+                    where_params = (sscc,) if sscc else (pallet_id, pallet_id)
                     cur.execute(f"""
                         SELECT m.*, 
                                COALESCE(NULLIF(TRIM(m.produkt), ''), plan.produkt, 'Nieznany produkt') as productName, 
@@ -85,9 +115,9 @@ class PalletQueryController:
                                COALESCE(m.created_at, m.data_potwierdzenia) as created_at
                         FROM {alt_t} m
                         LEFT JOIN {alt_plan} plan ON m.plan_id = plan.id
-                        WHERE m.id = %s OR m.nr_palety = %s
-                    """, (pallet_id, pallet_id))
-                row = cur.fetchone()
+                        WHERE {where_sql}
+                    """, where_params)
+                    row = cur.fetchone()
                 if row:
                     linia = alt_linia
 
@@ -95,6 +125,8 @@ class PalletQueryController:
             if not row and t_type in ('Wyrob', 'Wyroby', 'Paleta', 'Wyrób Gotowy'):
                 buf_tbl = 'palety_workowanie' if str(linia).upper() == 'PSD' else 'palety_agro'
                 plan_tbl = 'plan_produkcji' if str(linia).upper() == 'PSD' else 'plan_produkcji_agro'
+                buf_where = "pw.nr_palety = %s" if sscc else "pw.id = %s OR pw.nr_palety = %s"
+                buf_params = (sscc,) if sscc else (pallet_id, str(pallet_id))
                 cur.execute(f"""
                     SELECT pw.id, pw.nr_palety,
                            COALESCE(NULLIF(TRIM(plan.produkt), ''), 'Wyrób gotowy') as productName,
@@ -109,8 +141,8 @@ class PalletQueryController:
                            COALESCE(plan.typ_opakowania, 'Karton') as typ_opakowania
                     FROM {buf_tbl} pw
                     LEFT JOIN {plan_tbl} plan ON pw.plan_id = plan.id
-                    WHERE pw.id = %s OR pw.nr_palety = %s
-                """, (pallet_id, str(pallet_id)))
+                    WHERE {buf_where}
+                """, buf_params)
                 row = cur.fetchone()
                 if not row:
                     alt_buf = 'palety_agro' if buf_tbl == 'palety_workowanie' else 'palety_workowanie'
@@ -129,8 +161,8 @@ class PalletQueryController:
                                COALESCE(plan.typ_opakowania, 'Karton') as typ_opakowania
                         FROM {alt_buf} pw
                         LEFT JOIN {alt_plan} plan ON pw.plan_id = plan.id
-                        WHERE pw.id = %s OR pw.nr_palety = %s
-                    """, (pallet_id, str(pallet_id)))
+                        WHERE {buf_where}
+                    """, buf_params)
                     row = cur.fetchone()
                     if row:
                         linia = 'AGRO' if alt_buf == 'palety_agro' else 'PSD'

@@ -117,7 +117,9 @@ function openPalletModal(displayId, productName, amount, location, type, datePro
     // Pobierz pełne, aktualne dane palety bezpośrednio z bazy danych
     if (realId && type) {
         const curLinia = linia || (typeof LINIA !== 'undefined' ? LINIA : 'PSD');
-        fetch(`/warehouse-v2/api/pallet/details?id=${encodeURIComponent(realId)}&type=${encodeURIComponent(type)}&linia=${encodeURIComponent(curLinia)}`)
+        const ssccParam = displayId ? `&sscc=${encodeURIComponent(displayId)}` : '';
+        const locParam = initialLoc ? `&location=${encodeURIComponent(initialLoc)}` : '';
+        fetch(`/warehouse-v2/api/pallet/details?id=${encodeURIComponent(realId)}&type=${encodeURIComponent(type)}&linia=${encodeURIComponent(curLinia)}${ssccParam}${locParam}`)
             .then(r => r.json())
             .then(res => {
                 if (res.success && res.pallet) {
