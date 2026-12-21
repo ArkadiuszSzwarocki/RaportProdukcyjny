@@ -1,4 +1,6 @@
 """Shared validation for pallet registration and receipt; no implicit data repair."""
+import calendar
+import re
 from datetime import date, datetime
 
 
@@ -84,10 +86,39 @@ def parse_pallet_date(value):
     raise ValueError(f'Nieprawidłowa data: {text}. Użyj RRRR-MM-DD.')
 
 
+_SHELF_LIFE_MONTHS_RE = re.compile(
+    r'^\s*(\d+)\s*(?:miesi[ęe]c[ye]?|miesi[ąa]ce?|mies\.?|msc\.?|mc\.?)\s*$',
+    re.IGNORECASE,
+)
+
+
+def _add_months(base_date: date, months: int) -> date:
+    month_index = base_date.month - 1 + months
+    year = base_date.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(base_date.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _resolve_expiry_date(expiry, base_date: date | None):
+    if expiry is None or str(expiry).strip() == '':
+        return None
+    if isinstance(expiry, (date, datetime)):
+        return parse_pallet_date(expiry)
+    match = _SHELF_LIFE_MONTHS_RE.match(str(expiry))
+    if match:
+        months = int(match.group(1))
+        if months <= 0:
+            raise ValueError(f'Nieprawidłowy okres przydatności: {str(expiry).strip()}.')
+        return _add_months(base_date or date.today(), months)
+    return parse_pallet_date(expiry)
+
+
 def validate_pallet_dates(production, expiry):
-    production, expiry = parse_pallet_date(production), parse_pallet_date(expiry)
+    production = parse_pallet_date(production)
     if production and production > date.today():
         raise ValueError('Data produkcji nie może być późniejsza niż dzisiejsza.')
+    expiry = _resolve_expiry_date(expiry, production)
     if production and expiry and expiry < production:
         raise ValueError('Data przydatności nie może być wcześniejsza niż data produkcji.')
     return (production.isoformat() if production else None,

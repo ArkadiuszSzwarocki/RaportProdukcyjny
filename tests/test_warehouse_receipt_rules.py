@@ -66,6 +66,18 @@ def test_future_production_date_is_rejected():
         validate_pallet_dates((date.today()+timedelta(days=1)).isoformat(),None)
 
 
+@pytest.mark.parametrize('production,shelf_life,expected_expiry', [
+    ('2026-12-21', '12 miesięcy', '2027-12-21'),
+    ('2026-12-08', '8 miesięcy', '2027-08-08'),
+    ('2024-01-31', '1 miesiąc', '2024-02-29'),
+    ('2025-01-31', '1 mies.', '2025-02-28'),
+])
+def test_shelf_life_months_are_converted_to_iso_expiry_date(production, shelf_life, expected_expiry):
+    prod_iso, exp_iso = validate_pallet_dates(production, shelf_life)
+    assert prod_iso == production
+    assert exp_iso == expected_expiry
+
+
 def test_all_scope_authorizes_logged_in_shared_stock_without_hall_ownership():
     from app.core.shared_raw_stock_permissions import shared_raw_stock_allowed
     from flask import session
