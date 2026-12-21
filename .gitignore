@@ -29,10 +29,13 @@ ENV/
 env/
 .env
 printer_server/.printer_map_cache.json
+config/tsc_bridge.json
 .env
-printer_server/.printer_map_cache.json.*
+printer_server/.printer_map_cache.json
+config/tsc_bridge.json.*
 !.env
-printer_server/.printer_map_cache.json.example
+printer_server/.printer_map_cache.json
+config/tsc_bridge.json.example
 
 # IDEs
 .vs/
@@ -52,8 +55,10 @@ instance/
 # Environment variables
 .env
 printer_server/.printer_map_cache.json
+config/tsc_bridge.json
 .env
-printer_server/.printer_map_cache.json.local
+printer_server/.printer_map_cache.json
+config/tsc_bridge.json.local
 
 # TLS private keys must never enter version control.
 certs/*.key
@@ -206,3 +211,4 @@ instance/warehouse-events/
 .active_db_name.local
 
 printer_server/.printer_map_cache.json
+config/tsc_bridge.json
