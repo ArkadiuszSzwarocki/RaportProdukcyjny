@@ -84,12 +84,6 @@
             Walidacja folii
         </a>
         {% endif %}
-        {% if role in ['planista', 'lider', 'lider_agro', 'lider_psd', 'admin', 'administrator', 'masteradmin'] %}
-        <a href="{{ url_for('admin.tsc_labels_page') }}"
-            class="nav-sub-item {% if request.endpoint == 'admin.tsc_labels_page' %}active{% endif %}">
-            Etykiety TSC (MH341)
-        </a>
-        {% endif %}
 
         {% set can_manage_packaging = role_has_access('magazyn.agro_packaging') %}
         {% set can_open_packaging = navigation_group_allowed('agro_packaging_stock') and can_manage_packaging %}
