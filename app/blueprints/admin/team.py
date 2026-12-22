@@ -6,7 +6,21 @@ from werkzeug.security import generate_password_hash
 from app.core.audit import audit_log
 from app.core.hall_roles import hall_for_role
 from app.db import get_db_connection
-from app.decorators import dynamic_role_required, masteradmin_required
+from app.decorators import _wants_json_response, dynamic_role_required, masteradmin_required
+from app.services.password_policy_service import password_policy_service
+from app.services.team_management_service import TeamManagementService, TeamOperationResult
+
+
+def _team_mutation_response(result: TeamOperationResult, *, flash_category: str = ''):
+    if _wants_json_response():
+        payload = {'success': result.success, 'message': result.message}
+        if result.extra:
+            payload.update(result.extra)
+        return jsonify(payload), result.status_code
+
+    category = flash_category or ('success' if result.success else 'danger')
+    flash(result.message, category)
+    return redirect(url_for('admin.admin_ustawienia_zespol'))
 
 
 def register_admin_team_routes(admin_bp, *, load_roles):
@@ -101,101 +115,32 @@ def register_admin_team_routes(admin_bp, *, load_roles):
     @dynamic_role_required('ustawienia')
     def api_zespol_person_update():
         """Update personnel basic data (physical record)."""
-        person_id = request.form.get('id')
-        name = request.form.get('imie_nazwisko')
-        grupa = request.form.get('grupa')
-        try:
-            urlop_biezacy = int(request.form.get('urlop_biezacy', 0))
-        except (ValueError, TypeError):
-            urlop_biezacy = 0
-
-        try:
-            urlop_zalegly = int(request.form.get('urlop_zalegly', 0))
-        except (ValueError, TypeError):
-            urlop_zalegly = 0
-
-        if not person_id or not name:
-            flash('Błąd danych', 'danger')
-            return redirect(url_for('admin.admin_ustawienia_zespol'))
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE pracownicy SET imie_nazwisko = %s, grupa = %s, urlop_biezacy = %s, urlop_zalegly = %s WHERE id = %s",
-            (name, grupa, urlop_biezacy, urlop_zalegly, person_id)
+        result = TeamManagementService.update_person(
+            person_id=request.form.get('id'),
+            imie_nazwisko=request.form.get('imie_nazwisko', ''),
+            grupa=request.form.get('grupa', ''),
+            urlop_biezacy=request.form.get('urlop_biezacy', 0),
+            urlop_zalegly=request.form.get('urlop_zalegly', 0),
         )
-        conn.commit()
-        conn.close()
-
-        flash('Zaktualizowano dane pracownika', 'success')
-        return redirect(url_for('admin.admin_ustawienia_zespol'))
+        return _team_mutation_response(result)
 
     @admin_bp.route('/api/zespol/dodaj', methods=['POST'])
     @dynamic_role_required('ustawienia')
     def api_zespol_dodaj():
         """Unified Add Person helper (optionally creates system account too)."""
-        name = request.form.get('imie_nazwisko')
-        grupa = request.form.get('grupa', 'ALL')
-        explicit_id = request.form.get('explicit_id')
-        try:
-            urlop_biezacy = int(request.form.get('urlop_biezacy', 26))
-        except (ValueError, TypeError):
-            urlop_biezacy = 26
-
-        try:
-            urlop_zalegly = int(request.form.get('urlop_zalegly', 0))
-        except (ValueError, TypeError):
-            urlop_zalegly = 0
-
-        create_acc = request.form.get('create_account') == 'on'
-        login = request.form.get('login')
-        haslo = request.form.get('haslo')
-        rola = request.form.get('rola', 'pracownik')
-        grupa = hall_for_role(rola, grupa)
-
-        if not name:
-            flash('Nazwisko jest wymagane', 'danger')
-            return redirect(url_for('admin.admin_ustawienia_zespol'))
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-        try:
-            if explicit_id:
-                cursor.execute(
-                    "INSERT INTO pracownicy (id, imie_nazwisko, grupa, urlop_biezacy, urlop_zalegly) VALUES (%s, %s, %s, %s, %s)",
-                    (explicit_id, name, grupa, urlop_biezacy, urlop_zalegly)
-                )
-                new_prac_id = explicit_id
-            else:
-                cursor.execute(
-                    "INSERT INTO pracownicy (imie_nazwisko, grupa, urlop_biezacy, urlop_zalegly) VALUES (%s, %s, %s, %s)",
-                    (name, grupa, urlop_biezacy, urlop_zalegly)
-                )
-                new_prac_id = cursor.lastrowid
-
-            if create_acc and login and haslo:
-                from app.services.password_policy_service import password_policy_service
-                is_valid_pwd, pwd_error = password_policy_service.validate_password(haslo)
-                if not is_valid_pwd:
-                    flash(f"Błąd hasła: {pwd_error}", 'danger')
-                    return redirect(url_for('admin.admin_ustawienia_zespol'))
-
-                hashed = generate_password_hash(haslo, method='pbkdf2:sha256')
-                cursor.execute(
-                    "INSERT INTO uzytkownicy (login, haslo, rola, grupa, pracownik_id) VALUES (%s, %s, %s, %s, %s)",
-                    (login, hashed, rola, grupa, new_prac_id),
-                )
-
-            conn.commit()
-            flash(f'Dodano {name} do zespołu.', 'success')
-        except Exception as error:
-            conn.rollback()
-            flash(f'Błąd podczas dodawania: {str(error)}', 'danger')
-        finally:
-            conn.close()
-
-        return redirect(url_for('admin.admin_ustawienia_zespol'))
+        create_acc = str(request.form.get('create_account') or '').lower() in ('on', '1', 'true', 'yes')
+        result = TeamManagementService.add_person(
+            imie_nazwisko=request.form.get('imie_nazwisko', ''),
+            grupa=request.form.get('grupa', 'ALL'),
+            explicit_id=request.form.get('explicit_id'),
+            urlop_biezacy=request.form.get('urlop_biezacy', 26),
+            urlop_zalegly=request.form.get('urlop_zalegly', 0),
+            create_account=create_acc,
+            login=request.form.get('login'),
+            haslo=request.form.get('haslo'),
+            rola=request.form.get('rola', 'pracownik'),
+        )
+        return _team_mutation_response(result)
 
     @admin_bp.route('/admin/pracownik/dodaj', methods=['POST'])
     @dynamic_role_required('ustawienia')
@@ -298,27 +243,28 @@ def register_admin_team_routes(admin_bp, *, load_roles):
     @admin_bp.route('/admin/pracownik/usun/<int:id>', methods=['POST'])
     @masteradmin_required
     def admin_usun_pracownika(id):
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        try:
-            cursor.execute("DELETE FROM pracownicy WHERE id=%s", (id,))
-            flash('Usunięto.', 'info')
-        except Exception:
-            flash('Nie można usunąć (historia).', 'error')
-        conn.commit()
-        conn.close()
-        return redirect(url_for('admin.admin_ustawienia_zespol'))
+        result = TeamManagementService.delete_person(
+            id,
+            current_user_id=session.get('user_id'),
+            current_pracownik_id=session.get('pracownik_id'),
+        )
+        return _team_mutation_response(result, flash_category='info' if result.success else 'danger')
 
     @admin_bp.route('/admin/konto/dodaj', methods=['POST'])
     @dynamic_role_required('ustawienia')
     def admin_dodaj_konto():
+        pwd = request.form.get('haslo', '')
+        is_valid_pwd, pwd_error = password_policy_service.validate_password(pwd)
+        if not is_valid_pwd:
+            return _team_mutation_response(TeamOperationResult(False, f'Błąd hasła: {pwd_error}', 400))
+
         conn = get_db_connection()
         cursor = conn.cursor()
         login = ''
         rola_field = ''
+        result_msg = 'Utworzono konto systemowe.'
         try:
-            pwd = request.form.get('haslo', '')
-            hashed = generate_password_hash(pwd, method='pbkdf2:sha256') if pwd else ''
+            hashed = generate_password_hash(pwd, method='pbkdf2:sha256')
             grupa = request.form.get('grupa', '').strip()
             imie_nazwisko = request.form.get('imie_nazwisko', '').strip()
             try:
@@ -327,9 +273,14 @@ def register_admin_team_routes(admin_bp, *, load_roles):
                 login = require_field(request.form, 'login').strip()
                 rola_field = optional_field(request.form, 'rola', default='').strip()
             except Exception as error:
-                flash(str(error), 'danger')
                 conn.close()
-                return redirect(url_for('admin.admin_ustawienia_zespol'))
+                return _team_mutation_response(TeamOperationResult(False, str(error), 400))
+
+            cursor.execute('SELECT 1 FROM uzytkownicy WHERE LOWER(login) = LOWER(%s) LIMIT 1', (login,))
+            if cursor.fetchone():
+                conn.close()
+                return _team_mutation_response(TeamOperationResult(False, f'Login „{login}” jest już zajęty.', 409))
+
             grupa = hall_for_role(rola_field, grupa)
             cursor.execute("INSERT INTO uzytkownicy (login, haslo, rola, grupa) VALUES (%s, %s, %s, %s)", (login, hashed, rola_field, grupa))
             try:
@@ -361,9 +312,7 @@ def register_admin_team_routes(admin_bp, *, load_roles):
                             conn.commit()
                         except Exception:
                             conn.rollback()
-                    flash(f'Dodano i powiązano z pracownikiem id={prac_id}', 'success')
-                else:
-                    flash('Dodano.', 'success')
+                    result_msg = f'Dodano i powiązano z pracownikiem id={prac_id}.'
                 assign_prac = request.form.get('assign_prac')
                 assign_prac_id = request.form.get('assign_prac_id')
                 if assign_prac:
@@ -410,18 +359,20 @@ def register_admin_team_routes(admin_bp, *, load_roles):
                         try:
                             cursor.execute("UPDATE uzytkownicy SET pracownik_id=%s WHERE login=%s", (assign_id, login))
                             conn.commit()
-                            flash(f'Przypisano konto do pracownika id={assign_id}', 'success')
+                            result_msg = f'Przypisano konto do pracownika id={assign_id}.'
                         except Exception:
                             conn.rollback()
             except Exception:
-                flash('Dodano.', 'success')
+                pass
+            conn.commit()
         except Exception:
-            flash('Login zajęty!', 'error')
-        conn.commit()
+            conn.rollback()
+            conn.close()
+            return _team_mutation_response(TeamOperationResult(False, f'Login „{login}” jest już zajęty.', 409))
         conn.close()
         audit_log('Dodał konto użytkownika', f'login={login}, rola={rola_field}')
         current_app.logger.info('Admin %s dodał konto: login=%s, rola=%s', session.get('login'), login, rola_field)
-        return redirect(url_for('admin.admin_ustawienia_zespol'))
+        return _team_mutation_response(TeamOperationResult(True, result_msg, 200))
 
     @admin_bp.route('/admin/konto/edytuj', methods=['POST'])
     @dynamic_role_required('ustawienia')
@@ -435,11 +386,9 @@ def register_admin_team_routes(admin_bp, *, load_roles):
         haslo = request.form.get('haslo', '').strip()
         try:
             if haslo:
-                from app.services.password_policy_service import password_policy_service
                 is_valid_pwd, pwd_error = password_policy_service.validate_password(haslo)
                 if not is_valid_pwd:
-                    flash(f"Błąd hasła: {pwd_error}", 'danger')
-                    return redirect(url_for('admin.admin_ustawienia_zespol'))
+                    return _team_mutation_response(TeamOperationResult(False, f'Błąd hasła: {pwd_error}', 400))
 
                 new_haslo = generate_password_hash(haslo, method='pbkdf2:sha256')
                 if login:
@@ -460,14 +409,15 @@ def register_admin_team_routes(admin_bp, *, load_roles):
             change_summary = f'login={login_summary}, rola={rola}' + (', zmiana hasła' if haslo else '')
             audit_log('Edytował konto użytkownika', change_summary)
             current_app.logger.info('Admin %s edytował konto ID=%s: %s', session.get('login'), user_id, change_summary)
-            flash('Zaktualizowano.', 'success')
+            return _team_mutation_response(TeamOperationResult(True, 'Zaktualizowano konto użytkownika.', 200))
         except Exception as error:
             conn.rollback()
             current_app.logger.error(f'Error updating account: {str(error)}')
-            flash('Błąd aktualizacji (login może być zajęty).', 'error')
+            return _team_mutation_response(
+                TeamOperationResult(False, 'Błąd aktualizacji (login może być zajęty).', 409)
+            )
         finally:
             conn.close()
-        return redirect(url_for('admin.admin_ustawienia_zespol'))
 
     @admin_bp.route('/admin/konto/usun/<int:id>', methods=['POST'])
     @masteradmin_required

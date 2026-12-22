@@ -1,6 +1,7 @@
 {% extends 'admin/users_center_layout.html' %}
 
 {% block users_content %}
+{% set is_masteradmin = session.get('rola', '')|lower|replace(' ', '')|replace('_', '')|replace('-', '') == 'masteradmin' %}
 <style>
     .team-view {
         display: flex;
@@ -647,7 +648,7 @@
                                     <button class="btn-action btn-action-edit" onclick="openEditAccount({{ p.user_id }}, {{ p.imie_nazwisko|tojson|forceescape }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }}, {{ p.user_hall|tojson|forceescape }})" title="Zmień hasło lub rolę">
                                         <span class="material-icons" style="font-size: 16px;">vpn_key</span> Konto
                                     </button>
-                                    {% if session.get('rola', '')|lower|replace(' ', '')|replace('_', '')|replace('-', '') == 'masteradmin' %}<button class="btn-action btn-action-account" onclick="openUserPermissionsModal({{ p.user_id }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }})" title="Konfiguruj indywidualne uprawnienia do ekranów">
+                                    {% if is_masteradmin %}<button class="btn-action btn-action-account" onclick="openUserPermissionsModal({{ p.user_id }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }})" title="Konfiguruj indywidualne uprawnienia do ekranów">
                                         <span class="material-icons" style="font-size: 16px;">tune</span> Uprawnienia
                                     </button>
                                     <form action="/admin/konto/usun/{{ p.user_id }}" method="POST" onsubmit="return confirm('Czy na pewno zamknąć dostęp systemowy dla tej osoby? Sam rekord pracownika zostanie zachowany.');" style="margin:0; display:inline;">
@@ -656,8 +657,13 @@
                                         </button>
                                     </form>{% endif %}
                                 {% else %}
-                                    <button class="btn-action btn-action-account" onclick="openCreateAccount({{ p.id }}, '{{ p.imie_nazwisko|e }}')" title="Utwórz konto systemowe">
+                                    <button class="btn-action btn-action-account" onclick="openCreateAccount({{ p.id }}, {{ p.imie_nazwisko|tojson|forceescape }})" title="Utwórz konto systemowe">
                                         <span class="material-icons" style="font-size: 16px;">person_add</span> + Utwórz Konto
+                                    </button>
+                                {% endif %}
+                                {% if p.id and is_masteradmin %}
+                                    <button type="button" class="btn-action btn-action-danger" onclick="deletePerson({{ p.id }}, {{ p.imie_nazwisko|tojson|forceescape }})" title="Usuń pracownika całkowicie">
+                                        <span class="material-icons" style="font-size: 16px;">delete_forever</span> Usuń
                                     </button>
                                 {% endif %}
                             </div>
@@ -718,13 +724,16 @@
                 {% endif %}
             </div>
 
-            <div style="margin-top: auto; padding-top: 12px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div style="margin-top: auto; padding-top: 12px; border-top: 1px solid #f1f5f9; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;">
                 {% if p.id %}<button class="btn-action btn-action-edit" onclick="openEditPerson({{ p.id }})">✎ Dane</button>{% endif %}
                 {% if p.user_id %}
                     <button class="btn-action btn-action-edit" onclick="openEditAccount({{ p.user_id }}, {{ p.imie_nazwisko|tojson|forceescape }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }}, {{ p.user_hall|tojson|forceescape }})">🔑 Konto</button>
-                    {% if session.get('rola', '')|lower|replace(' ', '')|replace('_', '')|replace('-', '') == 'masteradmin' %}<button class="btn-action btn-action-account" onclick="openUserPermissionsModal({{ p.user_id }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }})">⚙️ Uprawnienia</button>{% endif %}
+                    {% if is_masteradmin %}<button class="btn-action btn-action-account" onclick="openUserPermissionsModal({{ p.user_id }}, {{ p.login|tojson|forceescape }}, {{ p.rola|tojson|forceescape }})">⚙️ Uprawnienia</button>{% endif %}
                 {% else %}
-                    <button class="btn-action btn-action-account" onclick="openCreateAccount({{ p.id }}, '{{ p.imie_nazwisko|e }}')">+ Utwórz Konto</button>
+                    <button class="btn-action btn-action-account" onclick="openCreateAccount({{ p.id }}, {{ p.imie_nazwisko|tojson|forceescape }})">+ Utwórz Konto</button>
+                {% endif %}
+                {% if p.id and is_masteradmin %}
+                    <button type="button" class="btn-action btn-action-danger" onclick="deletePerson({{ p.id }}, {{ p.imie_nazwisko|tojson|forceescape }})">🗑️ Usuń</button>
                 {% endif %}
             </div>
         </div>
@@ -803,8 +812,8 @@
                 if (activeFilter === 'account') pillMatch = hasAccount;
                 else if (activeFilter === 'no-account') pillMatch = !hasAccount;
                 else if (activeFilter === 'unlinked') pillMatch = item.dataset.unlinked === '1';
-                else if (activeFilter === 'psd') pillMatch = hall.includes('PSD');
-                else if (activeFilter === 'agro') pillMatch = hall.includes('AGRO');
+                else if (activeFilter === 'psd') pillMatch = hall.includes('PSD') || hall === 'ALL';
+                else if (activeFilter === 'agro') pillMatch = hall.includes('AGRO') || hall === 'ALL';
 
                 if (textMatch && pillMatch) {
                     item.style.display = '';
@@ -841,6 +850,56 @@
         document.body.classList.remove('slide-over-open', 'modal-open');
     }
 
+    window.__TEAM_IS_MASTERADMIN = {{ is_masteradmin|tojson }};
+    window.configuredAccountRoles = {{ roles|tojson }};
+
+    function escapeTeamHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function notifyTeamMessage(message, type) {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type || 'info');
+            return;
+        }
+        alert(message);
+    }
+
+    function attachPopupPasswordIndicators() {
+        setTimeout(function () {
+            document.querySelectorAll('#quickPopup input[type="password"], .quick-popup input[type="password"]').forEach(function (el) {
+                if (window.attachPasswordStrengthIndicator) {
+                    window.attachPasswordStrengthIndicator(el);
+                }
+            });
+        }, 40);
+    }
+
+    window.toggleTeamAccountFields = function (checkbox) {
+        var box = document.getElementById('acc_fields');
+        if (!box) return;
+        var enabled = Boolean(checkbox && checkbox.checked);
+        box.style.display = enabled ? 'block' : 'none';
+        var loginInput = box.querySelector('input[name="login"]');
+        var pwdInput = box.querySelector('input[type="password"]');
+        if (loginInput) {
+            loginInput.required = enabled;
+            loginInput.disabled = !enabled;
+        }
+        if (pwdInput) {
+            pwdInput.required = enabled;
+            pwdInput.disabled = !enabled;
+        }
+        if (enabled) {
+            attachPopupPasswordIndicators();
+        }
+    };
+
     function openAddPersonPopup() {
         showQuickPopup('👤 Dodaj nową osobę do zespołu', `
             <div class="popup-content-inner">
@@ -863,7 +922,7 @@
                         </div>
                         <div class="form-group">
                             <label class="form-label">ID Pracownika</label>
-                            <input type="number" name="explicit_id" class="input-unified" placeholder="Automatyczne">
+                            <input type="number" min="1" name="explicit_id" class="input-unified" placeholder="Automatyczne">
                         </div>
                     </div>
 
@@ -881,22 +940,22 @@
                     <div class="popup-section-title"><span>🔐</span> System i Uprawnienia</div>
                     
                     <label class="checkbox-container">
-                        <input type="checkbox" id="create_acc" name="create_account" onchange="document.getElementById('acc_fields').style.display = this.checked ? 'block' : 'none'">
+                        <input type="checkbox" id="create_acc" name="create_account" onchange="window.toggleTeamAccountFields(this)">
                         <div>
                             <div style="font-weight:800; color:#1e293b; font-size:0.9rem;">Utwórz konto systemowe</div>
-                            <div style="font-size:0.82rem; color:#64748b;">Pozwala na logowanie i obsługę aplikacji</div>
+                            <div style="font-size:0.82rem; color:#64748b;">Pozwala na logowanie i obsługę aplikacji (wymaga hasła min. 8 znaków z literą i cyfrą)</div>
                         </div>
                     </label>
 
                     <div id="acc_fields" style="display:none; margin-top:12px; padding:16px; background:#f8fafc; border-radius:14px; border: 1px solid #e2e8f0;">
                         <div class="form-group">
                             <label class="form-label">Login użytkownika</label>
-                            <input name="login" autocomplete="off" class="input-unified" placeholder="np. j.kowalski">
+                            <input name="login" disabled autocomplete="off" class="input-unified" placeholder="np. j.kowalski">
                         </div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top:10px;">
                             <div class="form-group">
                                 <label class="form-label">Hasło początkowe</label>
-                                <input name="haslo" type="password" autocomplete="new-password" class="input-unified" placeholder="********">
+                                <input name="haslo" type="password" disabled minlength="8" autocomplete="new-password" class="input-unified" placeholder="Min. 8 znaków (litera + cyfra)">
                             </div>
                             <div class="form-group">
                                 <label class="form-label">Rola systemowa</label>
@@ -914,21 +973,24 @@
                 </form>
             </div>
         `);
+        attachPopupPasswordIndicators();
     }
 
     function openEditPerson(id) {
         fetch('/api/zespol/person/' + id)
         .then(r => r.json())
         .then(j => {
-            if (!j.success) return alert('Błąd pobierania danych');
+            if (!j.success) return notifyTeamMessage(j.message || 'Błąd pobierania danych', 'warning');
             let p = j.person;
-            showQuickPopup('✏️ Edycja danych: ' + p.imie_nazwisko, `
+            const safeName = escapeTeamHtml(p.imie_nazwisko);
+            const deleteHint = window.__TEAM_IS_MASTERADMIN ? '' : ' (wymaga włączenia MasterAdmin)';
+            showQuickPopup('✏️ Edycja danych: ' + safeName, `
                 <div class="popup-content-inner">
                     <form action="/api/zespol/person/update" method="POST">
-                        <input type="hidden" name="id" value="${p.id}">
+                        <input type="hidden" name="id" value="${Number(p.id)}">
                         <div class="form-group">
                             <label class="form-label">Imię i Nazwisko</label>
-                            <input name="imie_nazwisko" value="${p.imie_nazwisko}" required class="input-unified">
+                            <input name="imie_nazwisko" value="${safeName}" required class="input-unified">
                         </div>
                         <div class="form-group">
                             <label class="form-label">Hala / Miejsce pracy</label>
@@ -948,12 +1010,12 @@
                                 <input type="number" min="0" max="365" name="urlop_zalegly" value="${p.urlop_zalegly ?? 0}" class="input-unified">
                             </div>
                         </div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:24px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:24px; gap:12px; flex-wrap:wrap;">
                              <div style="display:flex; gap:10px;">
                                 <button type="submit" class="btn-popup-primary">Zapisz zmiany</button>
                                 <button type="button" class="btn-popup-secondary" onclick="closeQuickPopup()">Zamknij</button>
                              </div>
-                             <button type="button" style="background:transparent; border:none; color:#ef4444; font-weight:700; cursor:pointer; text-decoration:underline; font-size:13px;" onclick="if(confirm('Na pewno usunąć pracownika?')) deletePerson(${p.id})">Usuń całkowicie</button>
+                             <button type="button" data-person-name="${safeName}" style="background:transparent; border:none; color:#ef4444; font-weight:700; cursor:pointer; text-decoration:underline; font-size:13px;" onclick="deletePerson(${Number(p.id)}, this.dataset.personName)">Usuń całkowicie${deleteHint}</button>
                         </div>
                     </form>
                 </div>
@@ -961,28 +1023,26 @@
         });
     }
 
-    const configuredAccountRoles = {{ roles|tojson }};
     function accountRoleOptions(currentRole) {
-        const choices = [...configuredAccountRoles];
+        const choices = [...(window.configuredAccountRoles || [])];
         if (!choices.some(([key]) => key === currentRole)) choices.push([currentRole, currentRole]);
         return choices.map(([key, label]) => new Option(label || key, key, key === currentRole, key === currentRole).outerHTML).join('');
     }
     function openEditAccount(userId, name, login, currentRole, currentHall) {
         currentRole = currentRole || 'pracownik';
         currentHall = currentHall || 'ALL';
-        const escaped = value => { const span = document.createElement('span'); span.textContent = value || ''; return span.innerHTML; };
-        name = escaped(name);
-        login = escaped(login);
+        const safeName = escapeTeamHtml(name);
+        const safeLogin = escapeTeamHtml(login);
 
-        showQuickPopup('⚙️ Uprawnienia: ' + name, `
+        showQuickPopup('⚙️ Uprawnienia: ' + safeName, `
             <div class="popup-content-inner">
                 <form action="/admin/konto/edytuj" method="POST">
-                    <input type="hidden" name="id" value="${userId}">
-                    <p style="color:#64748b; margin-bottom:16px; font-size:0.9rem;">Możesz zmienić hasło lub uprawnienia dla konta: <strong style="color:#0f172a;">${login}</strong></p>
+                    <input type="hidden" name="id" value="${Number(userId)}">
+                    <p style="color:#64748b; margin-bottom:16px; font-size:0.9rem;">Możesz zmienić hasło lub uprawnienia dla konta: <strong style="color:#0f172a;">${safeLogin}</strong></p>
                     
                     <div class="form-group">
                         <label class="form-label">Zmień Hasło</label>
-                        <input name="haslo" type="password" autocomplete="new-password" class="input-unified" placeholder="Wpisz nowe hasło lub zostaw puste">
+                        <input name="haslo" type="password" autocomplete="new-password" class="input-unified" placeholder="Wpisz nowe hasło (min. 8 znaków) lub zostaw puste">
                     </div>
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top:14px;">
@@ -1012,15 +1072,17 @@
                 </form>
             </div>
         `);
+        attachPopupPasswordIndicators();
     }
 
     function openCreateAccount(personId, name) {
-        showQuickPopup('Włącz dostęp do systemu: ' + name, `
+        const safeName = escapeTeamHtml(name);
+        showQuickPopup('Włącz dostęp do systemu: ' + safeName, `
             <div class="popup-content-inner">
                 <form action="/admin/konto/dodaj" method="POST">
                     <input type="hidden" name="assign_prac" value="1">
-                    <input type="hidden" name="assign_prac_id" value="${personId}">
-                    <input type="hidden" name="imie_nazwisko" value="${name}">
+                    <input type="hidden" name="assign_prac_id" value="${Number(personId)}">
+                    <input type="hidden" name="imie_nazwisko" value="${safeName}">
                     
                     <div class="form-group">
                         <label class="form-label">Login użytkownika</label>
@@ -1028,7 +1090,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Hasło początkowe</label>
-                        <input name="haslo" required type="password" autocomplete="new-password" class="input-unified">
+                        <input name="haslo" required minlength="8" type="password" autocomplete="new-password" class="input-unified" placeholder="Min. 8 znaków (litera + cyfra)">
                     </div>
                     
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
@@ -1055,31 +1117,55 @@
                 </form>
             </div>
         `);
+        attachPopupPasswordIndicators();
     }
 
-    function deletePerson(id) {
-        if (!confirm('UWAGA: To usunie pracownika CAŁKOWICIE (również z historii obecności i raportów). Czy na pewno?')) return;
-        fetch('/admin/pracownik/usun/' + id, { method: 'POST' })
-        .then(() => location.reload());
+    async function deletePerson(id, personName) {
+        if (!window.__TEAM_IS_MASTERADMIN) {
+            notifyTeamMessage('Usuwanie pracowników wymaga aktywnego trybu MasterAdmin. Włącz najpierw „MasterAdmin (10 min)” nad listą lub w menu profilu.', 'warning');
+            return;
+        }
+        const label = personName ? `„${personName}” (#${id})` : `#${id}`;
+        if (!confirm(`UWAGA: To usunie pracownika ${label} CAŁKOWICIE (wraz z powiązanym kontem i historią obecności). Czy na pewno kontynuować?`)) return;
+
+        try {
+            const resp = await fetch('/admin/pracownik/usun/' + encodeURIComponent(id), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            });
+
+            if (resp.status === 403) {
+                notifyTeamMessage('Brak uprawnień MasterAdmin. Włącz najpierw tryb „MasterAdmin na 10 minut”.', 'warning');
+                return;
+            }
+
+            let data = null;
+            try {
+                data = await resp.json();
+            } catch (_) {
+                data = null;
+            }
+
+            if (!resp.ok || !data || data.success !== true) {
+                notifyTeamMessage((data && (data.message || data.error)) || 'Nie udało się usunąć pracownika.', 'warning');
+                return;
+            }
+
+            closeQuickPopup();
+            notifyTeamMessage(data.message || 'Usunięto pracownika.', 'success');
+            setTimeout(function () { location.reload(); }, 250);
+        } catch (err) {
+            console.error('Błąd usuwania pracownika:', err);
+            notifyTeamMessage('Błąd połączenia z serwerem podczas usuwania pracownika.', 'danger');
+        }
     }
 
 </script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/user_permissions.css') }}?v={{ static_version }}">
 <script src="{{ url_for('static', filename='js/admin/user_permissions.js') }}?v={{ static_version }}"></script>
 <script src="{{ url_for('static', filename='js/password_validator.js') }}?v={{ static_version }}"></script>
-<script>
-    // Auto-attach password strength indicator when any popup opens
-    const originalShowQuickPopup = window.showQuickPopup;
-    if (originalShowQuickPopup) {
-        window.showQuickPopup = function(title, content, options) {
-            const res = originalShowQuickPopup(title, content, options);
-            setTimeout(() => {
-                document.querySelectorAll('#quickPopupOverlay input[type="password"]').forEach(el => {
-                    if (window.attachPasswordStrengthIndicator) window.attachPasswordStrengthIndicator(el);
-                });
-            }, 60);
-            return res;
-        };
-    }
-</script>
 {% endblock %}
