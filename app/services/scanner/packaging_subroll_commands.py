@@ -339,19 +339,77 @@ class PackagingSubrollCommands:
                 return_qty,
             )
 
-            next_nr = PackagingSubrollRepository.next_roll_number(cur, int(mother['id']))
-            roll_code = generate_subroll_code(next_nr)
-            sub_id = PackagingSubrollRepository.insert_subroll(
-                cur,
-                SubrollInsertSpec(
-                    parent_id=int(mother['id']),
-                    kod_rolki=roll_code,
-                    nr_rolki=next_nr,
-                    ilosc_szt=return_qty,
-                    zrodlo='ZWROT_LP01',
-                    created_by=cmd.user_login,
-                ),
+            cur.execute(
+                """
+                SELECT id, kod_rolki, nr_rolki, ilosc_szt, status
+                FROM magazyn_opakowania_rolki
+                WHERE parent_opakowanie_id = %s AND lp01_opakowanie_id = %s
+                ORDER BY id DESC LIMIT 1 FOR UPDATE
+                """,
+                (int(mother['id']), int(lp_roll['id'])),
             )
+            existing_sub = cur.fetchone()
+            if existing_sub:
+                sub_id = int(existing_sub['id'])
+                next_nr = int(existing_sub['nr_rolki'])
+                roll_code = str(existing_sub['kod_rolki'])
+                new_sub_qty = (
+                    int(existing_sub['ilosc_szt'] or 0) + return_qty
+                    if existing_sub.get('status') == 'NA_PALECIE'
+                    else return_qty
+                )
+                cur.execute(
+                    """
+                    UPDATE magazyn_opakowania_rolki
+                    SET ilosc_szt = %s, waga_kg = NULL, status = 'NA_PALECIE',
+                        lp01_opakowanie_id = NULL, zrodlo = 'ZWROT_LP01', updated_at = NOW()
+                    WHERE id = %s
+                    """,
+                    (new_sub_qty, sub_id),
+                )
+            else:
+                next_nr = PackagingSubrollRepository.next_roll_number(cur, int(mother['id']))
+                scanned_code = str(lp_roll.get('nr_palety') or '').strip().upper()
+                if scanned_code:
+                    cur.execute(
+                        "SELECT id, ilosc_szt, status FROM magazyn_opakowania_rolki WHERE kod_rolki = %s LIMIT 1 FOR UPDATE",
+                        (scanned_code,),
+                    )
+                    by_code = cur.fetchone()
+                else:
+                    by_code = None
+
+                if by_code:
+                    sub_id = int(by_code['id'])
+                    roll_code = scanned_code
+                    new_sub_qty = (
+                        int(by_code['ilosc_szt'] or 0) + return_qty
+                        if by_code.get('status') == 'NA_PALECIE'
+                        else return_qty
+                    )
+                    cur.execute(
+                        """
+                        UPDATE magazyn_opakowania_rolki
+                        SET parent_opakowanie_id = %s, ilosc_szt = %s, waga_kg = NULL,
+                            status = 'NA_PALECIE', lp01_opakowanie_id = NULL,
+                            zrodlo = 'ZWROT_LP01', updated_at = NOW()
+                        WHERE id = %s
+                        """,
+                        (int(mother['id']), new_sub_qty, sub_id),
+                    )
+                else:
+                    roll_code = scanned_code or generate_subroll_code(next_nr)
+                    sub_id = PackagingSubrollRepository.insert_subroll(
+                        cur,
+                        SubrollInsertSpec(
+                            parent_id=int(mother['id']),
+                            kod_rolki=roll_code,
+                            nr_rolki=next_nr,
+                            ilosc_szt=return_qty,
+                            zrodlo='ZWROT_LP01',
+                            created_by=cmd.user_login,
+                        ),
+                    )
 
             PackagingSubrollCommands._log_return_history(
                 cur,
