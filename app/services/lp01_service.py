@@ -200,7 +200,7 @@ class Lp01Service:
         return is_label_packaging(item.get('nazwa'), item.get('typ_opakowania'))
 
     @staticmethod
-    def archive_lp01_item(item_id, item_type='Opakowanie', user_login='nieznany', consumed_qty=None, linia='AGRO', komentarz=None):
+    def archive_lp01_item(item_id, item_type='Opakowanie', user_login='nieznany', consumed_qty=None, linia='AGRO', komentarz=None, allow_override=False):
         """
         Archiwizuje materiał z maszyny LP01 (oznacza jako zużyty, tworzy wpis w magazyn_archiwum,
         wyzerowuje stan na maszynie lub zmniejsza go o consumed_qty, loguje w palety_historia i magazyn_ruch).
@@ -223,14 +223,14 @@ class Lp01Service:
             if item_type == 'Opakowanie':
                 from app.services.folio.stock_guards import require_unassigned
                 require_unassigned(cursor,item_id)
-                if Lp01Service._is_bagging_film_item(cursor, item):
+                if not allow_override and Lp01Service._is_bagging_film_item(cursor, item):
                     return (
                         False,
                         'Rolkę folii należy przypisać i rozliczyć w zleceniu produkcyjnym '
                         '(/agro/folio) lub zwrócić do magazynu. Ręczna archiwizacja folii '
                         'poza zleceniem jest zablokowana.',
                     )
-                if Lp01Service._is_bag_label_item(item):
+                if not allow_override and Lp01Service._is_bag_label_item(item):
                     return (
                         False,
                         'Etykiety worków są rozliczane automatycznie przy zamknięciu zlecenia '

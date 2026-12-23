@@ -33,6 +33,7 @@ def lp01_view():
         history=history,
         available_stock=available_stock,
         can_merge_to_mother=_can_merge_lp01_to_mother(),
+        can_archive_lp01=_can_merge_lp01_to_mother(),
     )
 
 @agro_warehouse_bp.route('/api/lp01/items', methods=['GET'])
@@ -94,7 +95,8 @@ def api_lp01_archive():
         user_login=user,
         consumed_qty=float(consumed_qty) if consumed_qty is not None else None,
         linia=linia,
-        komentarz=komentarz
+        komentarz=komentarz,
+        allow_override=_can_merge_lp01_to_mother(),
     )
     return jsonify({'success': ok, 'message': msg})
 

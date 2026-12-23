@@ -320,9 +320,15 @@
           {% elif it.kategoria == 'Folia' %}
             <a class="btn btn-primary" href="{{ url_for('production.agro_folio_rozliczenie') }}">Przypisz / Rozlicz w zleceniu</a>
             <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
+            {% if can_archive_lp01 %}
+            <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie / Archiwizuj</button>
+            {% endif %}
           {% elif it.kategoria == 'Etykieta' %}
             <p>Rozliczana automatycznie ze zleceniem (1 worek = 1 etykieta).</p>
             <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
+            {% if can_archive_lp01 %}
+            <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie / Archiwizuj</button>
+            {% endif %}
           {% else %}
             <button type="button" class="btn btn-outline" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-mother="{{ it.mother_sscc }}" onclick="openReturnModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.mother)">Zwróć do magazynu</button>
             <button type="button" class="btn btn-danger" data-id="{{ it.id }}" data-name="{{ it.nazwa }}" data-qty="{{ it.stan_magazynowy }}" data-type="{{ it.typ }}" data-sscc="{{ it.nr_palety or '' }}" onclick="openArchiveModal(this.dataset.id,this.dataset.name,Number(this.dataset.qty),this.dataset.type,this.dataset.sscc)">Zarejestruj zużycie</button>
