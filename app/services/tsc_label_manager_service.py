@@ -60,14 +60,27 @@ class TscLabelManagerService:
     def _parse_bridge_response(response) -> tuple[bool, dict[str, Any], int]:
         if isinstance(response, tuple):
             response = response[0]
+        raw_status = int(response.status_code)
         try:
             data = response.json()
         except Exception:
-            data = {'success': False, 'message': f'Nieprawidłowa odpowiedź mostka wydruku (HTTP {response.status_code}).'}
+            data = {'success': False, 'message': f'Nieprawidłowa odpowiedź mostka wydruku (HTTP {raw_status}).'}
         if not isinstance(data, dict):
             data = {'success': False, 'message': 'Nieprawidłowy format odpowiedzi mostka wydruku.'}
+        if raw_status in (401, 403):
+            # Never forward upstream Print Bridge 401/403 to the browser, or session_guard.js
+            # treats it as an expired login session and redirects to /login -> /agro/scanner/ui.
+            data = {
+                'success': False,
+                'message': (
+                    f'Błąd autoryzacji Print Bridge (HTTP {raw_status}). '
+                    'Sprawdź, czy PRINTER_BRIDGE_TOKEN w config/tsc_bridge.json lub zmiennych środowiskowych '
+                    'jest identyczny jak na serwerze Print Bridge.'
+                ),
+            }
+            return False, data, 502
         ok = bool(response.ok and data.get('success'))
-        return ok, data, int(response.status_code)
+        return ok, data, raw_status
 
     @classmethod
     def list_files(cls, ip: str | None = None) -> tuple[bool, dict[str, Any], int]:

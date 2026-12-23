@@ -99,3 +99,18 @@ def test_tsc_api_role_access_control(role, expected_status):
     ):
         resp = client.get('/api/tsc-etykiety/files')
     assert resp.status_code == expected_status
+
+
+def test_bridge_401_is_remapped_to_502_so_session_guard_does_not_redirect():
+    from types import SimpleNamespace
+    from app.services.tsc_label_manager_service import TscLabelManagerService
+
+    fake_resp = SimpleNamespace(
+        status_code=401,
+        ok=False,
+        json=lambda: {'success': False, 'message': 'Unauthorized'},
+    )
+    ok, data, status = TscLabelManagerService._parse_bridge_response((fake_resp, 'http://bridge:3001'))
+    assert ok is False
+    assert status == 502
+    assert 'PRINTER_BRIDGE_TOKEN' in data['message']
