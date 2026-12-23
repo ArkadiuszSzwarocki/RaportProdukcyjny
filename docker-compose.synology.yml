@@ -1,0 +1,98 @@
+# cspell:words synology mariadb innodb watchtower raportprodukcyjny arkadiuszszwarocki ghcr
+# Ready-to-deploy Synology Container Manager stack (company LAN).
+# Copy .env.synology.example -> .env.synology and fill in real values before starting.
+name: raportprodukcyjny
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: raportprodukcyjny-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --max-connections=200
+      - --innodb-buffer-pool-size=512M
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME:-biblioteka}
+      MARIADB_USER: ${DB_USER:-biblioteka}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      TZ: Europe/Warsaw
+    volumes:
+      - ./data/mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  print-bridge:
+    image: ghcr.io/arkadiuszszwarocki/raportprodukcyjny:latest
+    container_name: raportprodukcyjny-print-bridge
+    restart: unless-stopped
+    command: ["python", "printer_server/server.py"]
+    environment:
+      PRINTER_BRIDGE_HOST: 0.0.0.0
+      PRINTER_BRIDGE_PORT: "3001"
+      PRINTER_BRIDGE_TOKEN: ${PRINTER_BRIDGE_TOKEN}
+      PRINTER_BRIDGE_AUTH_MODE: bearer
+      TSC_MH341_IP: ${TSC_MH341_IP}
+      PRINTER_IP_MAP_JSON: ${PRINTER_IP_MAP_JSON}
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-biblioteka}
+      DB_USER: ${DB_USER:-biblioteka}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_CHARSET: utf8mb4
+      TZ: Europe/Warsaw
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/status', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  app:
+    image: ghcr.io/arkadiuszszwarocki/raportprodukcyjny:latest
+    container_name: raportprodukcyjny
+    restart: unless-stopped
+    env_file:
+      - .env.synology
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8082"
+      FLASK_ENV: production
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_CHARSET: utf8mb4
+      PRINTER_BRIDGE_URL: http://print-bridge:3001
+      PRINTER_BRIDGE_AUTH_MODE: bearer
+      PRINTER_BRIDGE_AUTOSTART: "false"
+      ENABLE_IPOMIAR_COLLECTOR: "false"
+      SKIP_DB_SETUP: "true"
+      TZ: Europe/Warsaw
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./config:/app/config
+      - ./raporty:/app/raporty
+      - ./logs:/app/logs
+      - ./certs:/app/certs
+    depends_on:
+      db:
+        condition: service_healthy
+      print-bridge:
+        condition: service_started
+
+  watchtower:
+    image: containrrr/watchtower
+    container_name: raportprodukcyjny-watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --cleanup --interval 300 raportprodukcyjny raportprodukcyjny-print-bridge
